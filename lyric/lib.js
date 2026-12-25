@@ -133,3 +133,32 @@ export function mapTime(marks, sec) {
   }
   return k < 0 ? sec : marks[k].v + (sec - marks[k].a);
 }
+
+// 連續降取樣到 16 kHz（先濾掉高頻，避免雜音混進人聲），湊滿 1600 點就輸出一塊
+export class Resampler {
+  constructor(from, out) {
+    this.r = from / RATE; this.out = out; this.from = from;
+    this.half = Math.ceil(12 * Math.max(1, this.r));
+    this.buf = new Float32Array(this.half); this.next = this.half; // buf 開頭補半個濾波窗的靜音
+    this.block = new Float32Array(1600); this.n = 0;
+  }
+  push(x) {
+    const b = new Float32Array(this.buf.length + x.length);
+    b.set(this.buf); b.set(x, this.buf.length);
+    const fc = Math.min(1, 1 / this.r) * 0.95, H = this.half;
+    let p = this.next;
+    for (; p + H < b.length; p += this.r) {
+      const c = Math.floor(p);
+      let s = 0, w = 0;
+      for (let k = c - H + 1; k <= c + H; k++) {
+        const d = k - p, y = Math.PI * d * fc;
+        const g = (Math.abs(y) < 1e-9 ? 1 : Math.sin(y) / y) * (0.5 + 0.5 * Math.cos(Math.PI * d / (H + 1)));
+        s += b[k] * g; w += g;
+      }
+      this.block[this.n++] = s / w;
+      if (this.n === 1600) { this.out(this.block); this.block = new Float32Array(1600); this.n = 0; }
+    }
+    const drop = Math.max(0, Math.floor(p) - H);
+    this.buf = b.slice(drop); this.next = p - drop;
+  }
+}
