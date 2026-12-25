@@ -7,6 +7,7 @@
   let shift = {}, small = false, pip = null, auto = true, note = '';
   let title = null, id = null, raw = null, lines = [], rows = [], now = -1, touched = 0;
 
+  const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   function parseLrc(text) {
     const out = [];
     for (const row of text.replace(/^\ufeff/, '').split(/\r?\n/)) {
@@ -29,6 +30,7 @@
     button{font:inherit;font-size:14px;color:#fff;background:none;border:1px solid #4358dc;border-radius:6px;min-height:36px;padding:0 10px;cursor:pointer;white-space:nowrap}
     button:hover{border-color:#cdd5ff}
     button[hidden]{display:none}
+    .bak{background:#ffe14d;color:#14195a;border-color:#ffe14d;font-weight:700}
     :focus-visible{outline:3px solid #ffe14d;outline-offset:1px}
     .list{flex:1;overflow-y:auto;padding:40% 0;scrollbar-width:thin;scrollbar-color:#4358dc transparent}
     .row{display:block;width:100%;text-align:left;border:0;border-radius:0;white-space:normal;font-size:20px;font-weight:500;color:#aab6ff;padding:9px 16px;min-height:44px;transition:color .2s}
@@ -44,10 +46,10 @@
   const css = new CSSStyleSheet(); css.replaceSync(':host{all:initial}' + CSS);
   root.adoptedStyleSheets = [css];
   const box = el('div', 'box'), head = el('header'), name = el('b');
-  const mini = el('button'), top = el('button'), sw = el('button');
+  const mini = el('button'), top = el('button'), sw = el('button'), bak = el('button', 'bak', '自動存進歌詞資料夾');
   const list = el('div', 'list'), tune = el('div', 'tune'), info = el('span');
   const slow = el('button', '', '歌詞慢 0.5'), fast = el('button', '', '歌詞快 0.5');
-  head.append(name, mini, top); tune.append(info, sw, slow, fast); box.append(head, list, tune); root.append(box);
+  head.append(name, mini, top); tune.append(info, sw, slow, fast, bak); box.append(head, list, tune); root.append(box);
   host.style.display = 'none';
   document.documentElement.append(host);
 
@@ -56,7 +58,7 @@
     box.classList.toggle('small', small && !pip); box.classList.toggle('pip', !!pip);
     mini.hidden = !!pip; mini.textContent = small ? '放大' : '縮小';
     top.textContent = pip ? '回到網頁' : '永遠在最前'; top.hidden = !pip && !window.documentPictureInPicture;
-    now = -2; heading();
+    now = -2; heading(); showBak();
   }
   function heading() { // 縮小時，標題列改放正在唱的那句
     const line = small && !pip && rows.length && now >= 0 ? lines[now].text : '';
@@ -106,6 +108,7 @@
     const m = text('ytmusic-miniplayer .ytMusicMiniPlayerTimeInfo').match(/\/\s*(?:(\d+):)?(\d+):(\d\d)/);
     return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : Number(document.querySelector('ytmusic-player-bar #progress-bar')?.getAttribute('aria-valuemax')) || 0;
   };
+  const artist = () => navigator.mediaSession?.metadata?.artist || text('ytmusic-miniplayer a.ytAttributedStringLink');
   function barTime() {
     const m = text('ytmusic-miniplayer .ytMusicMiniPlayerTimeInfo').match(/^(?:(\d+):)?(\d+):(\d\d)/);
     if (m) return (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3];
@@ -128,12 +131,12 @@
     if (!t) return;
     let r, mine;
     try {
-      r = await chrome.runtime.sendMessage({ type: 'lrc', title: t });
+      r = await chrome.runtime.sendMessage({ type: 'lrc', title: t, artist: artist() });
       mine = v && (await chrome.storage.local.get(`auto:${v}`))[`auto:${v}`];
     } catch { return; }
     if (t !== title || v !== id || !r) return;
     if (mine && mine.title !== t) mine = null; // 換歌瞬間編號可能還是上一首的
-    const file = r.text ? parseLrc(r.text) : [], use = file.length ? file : mine?.lines || [];
+    const file = parseLrc(r.texts.find(x => belongs(x, v)) || ''), use = file.length ? file : mine?.lines || [];
     source = file.length ? 'file' : use.length ? 'auto' : 'none';
     tries = mine?.tries || 0;
     const sig = JSON.stringify(use);
@@ -142,6 +145,58 @@
     draw(use);
   }
   let tries = 0;
+  // 自動存的檔案帶有影片編號和歌手，同名但不同歌手的歌不能拿來用；自己做的檔案沒有標記，照用
+  const tag = (x, k) => x.match(new RegExp(`^\\ufeff?\\[${k}:(.*)\\]`, 'm'))?.[1];
+  function belongs(x, v) {
+    const y = tag(x, 'yt'), a = tag(x, 'ar'), now = artist();
+    return !y || y === v || !a || !now || norm(a) === norm(now);
+  }
+
+  /* ---------- 把自動寫好的歌詞存進「歌詞」資料夾 ---------- */
+  let dir = null, granted = false, saving = false;
+  const idb = (mode, f) => new Promise((ok, no) => {
+    const o = indexedDB.open('lyric-helper', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('h');
+    o.onerror = () => no(o.error);
+    o.onsuccess = () => { const q = f(o.result.transaction('h', mode).objectStore('h')); q.onsuccess = () => { ok(q.result); o.result.close(); }; q.onerror = () => no(q.error); };
+  });
+  const allowed = async ask => { try { return !!dir && (await dir[ask ? 'requestPermission' : 'queryPermission']({ mode: 'readwrite' })) === 'granted'; } catch { return false; } };
+  function showBak() { bak.hidden = granted || !!pip || !window.showDirectoryPicker; }
+  bak.onclick = async () => {
+    try {
+      if (dir) granted = await allowed(true);
+      else {
+        const d = await window.showDirectoryPicker({ id: 'lyrics', mode: 'readwrite' });
+        if (d.name.normalize('NFC') !== '歌詞') { info.hidden = false; info.textContent = `選到「${d.name}」了，請選 OneDrive 裡的「歌詞」資料夾`; return; }
+        dir = d; await idb('readwrite', s => s.put(d, 'dir')); granted = await allowed(true);
+      }
+    } catch { return; } // 按了取消
+    showBak(); backup();
+  };
+  const stamp = t => { const c = Math.round(t * 100), p = n => String(n).padStart(2, '0'); return `[${p(Math.floor(c / 6000))}:${p(Math.floor(c / 100) % 60)}.${p(c % 100)}]`; };
+  const clean = t => t.replace(/[\\/:*?"<>|]/g, ' ').trim();
+  async function exists(name) { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; } }
+  async function backup() {
+    if (saving || !(granted = await allowed())) return showBak();
+    saving = true;
+    let n = 0;
+    try {
+      for (const [k, e] of Object.entries(await chrome.storage.local.get())) {
+        if (!k.startsWith('auto:') || !e.lines?.length || e.filed) continue;
+        const v = k.slice(5);
+        let name = `${clean(e.title)}.lrc`, old = await exists(name);
+        if (old && tag(old, 'yt') !== v && e.artist && tag(old, 'ar') && norm(tag(old, 'ar')) !== norm(e.artist)) { name = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(name); }
+        if (!old) { // 已經有檔案就不動它
+          const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+          await w.write('\ufeff' + [`[ti:${e.title}]`, ...(e.artist ? [`[ar:${e.artist}]`] : []), `[yt:${v}]`, ...e.lines.map(l => stamp(l.t) + l.text)].join('\n'));
+          await w.close(); n++;
+        }
+        await chrome.storage.local.set({ [k]: { ...e, filed: true } });
+      }
+    } catch (x) { console.warn('歌詞存檔失敗', x); }
+    saving = false; showBak();
+    if (n && rows.length && !note) { info.hidden = false; info.textContent = `已存進歌詞資料夾 ${n} 首`; setTimeout(tuneText, 6000); }
+  }
 
   /* ---------- 時間 ---------- */
   // 連續播放時，播放器的秒數偶爾會接著上一首往下加；和畫面進度條差太多時以進度條為準
@@ -175,7 +230,8 @@
       if (m.type === 'done') {
         jobs.delete(m.job);
         const has = m.lines.length > 0;
-        put({ [`auto:${j.id}`]: has ? { title: j.title, lines: m.lines, lang: m.lang, at: Date.now() } : { title: j.title, lines: [], tries: j.tries + 1, at: Date.now() } });
+        put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now() } : { title: j.title, lines: [], tries: j.tries + 1, at: Date.now() } });
+        if (has) setTimeout(backup, 500);
         if (mine(j) && source === 'none') { note = ''; if (has) { source = 'auto'; raw = JSON.stringify(m.lines); draw(m.lines, true); } else say('這首沒聽到歌詞'); }
       }
       if (m.type === 'fail') { jobs.delete(m.job); j.dead = true; if (mine(j)) say(/memory|alloc/i.test(m.message) ? '記憶體不足，這首沒寫成' : '寫詞引擎出錯，下次播再試'); }
@@ -214,10 +270,10 @@
     if (r.id === undefined) {
       if (r.late) { if (source === 'none' && auto && !rows.length && note === '') say('從頭播一次，就會自動寫詞'); return; }
       if (Date.now() - r.born < 1500 || !id || source === null) return;
-      Object.assign(r, { id, title });
+      Object.assign(r, { id, title, artist: artist() });
     }
     if (!mine(r) && r.dead && r.t < 5 && id && source !== null) { rec = null; return; } // 開頭幾秒就切歌，新歌重新來過
-    if (!mine(r) && r.t < 20 && !r.dead && id && source !== null) Object.assign(r, { id, title }); // 開頭歌名、編號更新得慢，跟上就好
+    if (!mine(r) && r.t < 20 && !r.dead && id && source !== null) Object.assign(r, { id, title, artist: artist() }); // 開頭歌名、編號更新得慢，跟上就好
     if (!mine(r)) { if (r.t < (r.dur || 0) * 0.9) kill(''); return; } // 歌名換了但聲音還在播前一首的尾巴，留著
     r.dur = length() || r.dur;
     if (source === 'none' && auto && !rows.length && !note && (r.why || r.job)) say(r.why || '正在寫詞…');
@@ -291,5 +347,7 @@
 
   const s = await chrome.storage.local.get(['shift', 'small', 'auto']);
   shift = s.shift || {}; small = !!s.small; auto = s.auto !== false;
+  try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
+  granted = await allowed(); backup();
   layout(); setInterval(tick, 150); setInterval(look, 5000); setInterval(watch, 300);
 })();
