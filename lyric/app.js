@@ -1,6 +1,6 @@
-import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime } from './lib.js';
+import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime } from './lib.js?v=4';
 
-const APP_VERSION = '2026-12-25 v3';
+const APP_VERSION = '2026-12-25 v4';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -123,7 +123,7 @@ let worker = null, seq = 0;
 const waits = new Map();
 function ask(msg, transfer) {
   if (!worker) {
-    worker = new Worker('worker.js', { type: 'module' });
+    worker = new Worker('worker.js?v=4', { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') {
         bar(data.got / data.total);
@@ -186,7 +186,7 @@ $('go').onclick = async () => {
     j.stream = await capture(src);
     j.stream.getAudioTracks()[0].onended = finish;
     j.ctx = new AudioContext({ sampleRate: RATE });
-    await j.ctx.audioWorklet.addModule('recorder.js');
+    await j.ctx.audioWorklet.addModule('recorder.js?v=4');
     if (j.ended) return closeJob(j);
 
     say('準備辨識模型…'); bar(0);
