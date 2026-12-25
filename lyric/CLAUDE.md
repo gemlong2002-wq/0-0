@@ -5,4 +5,4 @@
 - 禁止直接 push main；一律 `claude/` 分支＋PR。對話端在 CI 通過後可合併；本機與雲端 Code 不得合併。
 - 登入、密碼、權限、金鑰、刪除資料類改動，合併前先問 Boss。
 - 出問題用 revert PR，不 force push、不改寫歷史。
-- `../lyric-extension/` 是 Chrome 擴充功能，只在本網頁內的 YouTube 播放器運作，把播放中的聲音交給網頁。改它要同時加 manifest 版本，並請 Boss 在 chrome://extensions 按重新整理。
+- `../lyric-extension/` 是 Chrome 擴充功能：embed.js 收播放器聲音、sync.js 把本網頁的歌詞帶進助手、music.js 在 YouTube Music 顯示動態歌詞。改它要加 manifest 版本，並請 Boss 在 chrome://extensions 按重新整理。歌詞內容不得放進 repo。
