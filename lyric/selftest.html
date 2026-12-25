@@ -4,11 +4,14 @@
 <style>body{margin:0;padding:24px 16px;background:#1a2fb8;color:#fff;font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}button{min-height:44px;margin:0 8px 8px 0;padding:0 16px;font:inherit;border:0;border-radius:6px;background:#ffe14d;color:#14195a}pre{white-space:pre-wrap;font:inherit}a{color:#ffe14d}</style></head>
 <body><h1>自我檢測</h1><p>用一段 11 秒的英文公開演講錄音測試辨識模型，不需要分享畫面。</p>
 <button data-m="base">測輕量</button><button data-m="small">測一般</button><button data-m="turbo">測準確</button>
+<p>用公版歌曲測試有伴奏的聽寫（使用「一般」模型）：</p>
+<button data-song="https://upload.wikimedia.org/wikipedia/commons/4/4b/Joy_To_The_World.ogg">合唱加樂隊</button><button data-song="https://upload.wikimedia.org/wikipedia/commons/c/cd/MeekerBallGame.ogg">1908 年老錄音</button>
 <pre id="out" role="status"></pre><p><a href="./">回聽歌寫詞</a></p>
 <script type="module">
+import { WIN, digest, isJunk, pushLine, fmt } from './lib.js?v=5';
 const out = document.getElementById('out'), log = [];
 const put = s => { out.textContent = [...log, s].join('\n'); };
-document.querySelectorAll('button').forEach(b => b.onclick = async () => {
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
   log.length = 0; put('讀取測試錄音…');
   const w = new Worker('worker.js', { type: 'module' });
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
@@ -29,5 +32,37 @@ document.querySelectorAll('button').forEach(b => b.onclick = async () => {
     log.push(`錄音 ${(audio.length / 16000).toFixed(1)} 秒`); put('載入引擎…');
     w.postMessage({ type: 'load', id: 1, model: b.dataset.m });
   } catch (e) { fail(e.message); }
+});
+document.querySelectorAll('[data-song]').forEach(b => b.onclick = async () => {
+  log.length = 0; put('下載歌曲…');
+  const w = new Worker('worker.js?v=5', { type: 'module' });
+  const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
+  let id = 0; const wait = new Map();
+  w.onmessage = ({ data }) => {
+    if (data.type === 'progress') return put(`下載模型 ${Math.round(data.got / 1e6)} / ${Math.round(data.total / 1e6)} MB`);
+    const p = wait.get(data.id); data.type === 'error' ? p.no(new Error(data.message)) : p.ok(data);
+  };
+  w.onerror = e => wait.forEach(p => p.no(new Error(e.message || '引擎載入失敗')));
+  const ask = m => new Promise((ok, no) => { wait.set(++id, { ok, no }); w.postMessage({ ...m, id }); });
+  try {
+    const r = await fetch(b.dataset.song);
+    if (!r.ok) throw new Error(`歌曲下載 ${r.status}`);
+    const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await r.arrayBuffer());
+    const chs = [...Array(buf.numberOfChannels).keys()].map(i => buf.getChannelData(i));
+    const a = chs[0].map((_, i) => chs.reduce((n, c) => n + c[i], 0) / chs.length);
+    log.push(`歌曲 ${fmt(buf.duration)}`);
+    await ask({ type: 'load', model: 'small' });
+    const lines = [];
+    for (let pos = 0; a.length - pos > 8000;) {
+      put([...lines.map(l => `${fmt(l.t)} ${l.text}`), `聽到 ${fmt(pos / 16000)}…`].join('\n'));
+      const win = a.slice(pos, pos + WIN * 16000), last = pos + win.length >= a.length;
+      const { chunks } = await ask({ type: 'run', audio: win, language: 'english' });
+      const { segs, advance } = digest(chunks, win.length / 16000, last);
+      segs.forEach(s => { if (!isJunk(s.text)) pushLine(lines, { t: pos / 16000 + s.start, text: s.text }); });
+      pos += Math.max(16000, Math.round(advance * 16000));
+    }
+    log.push(`全部完成，共 ${sec()} 秒`); put(lines.map(l => `${fmt(l.t)} ${l.text}`).join('\n'));
+  } catch (e) { put(`失敗（${sec()} 秒）：${e.message}`); }
+  w.terminate();
 });
 </script></body></html>
