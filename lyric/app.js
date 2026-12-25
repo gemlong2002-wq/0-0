@@ -1,6 +1,6 @@
 import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime } from './lib.js';
 
-const APP_VERSION = '2026-12-25 v2';
+const APP_VERSION = '2026-12-25 v3';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -90,8 +90,8 @@ async function loadVideo(id) {
       onReady: e => {
         player = e.target;
         state.title = player.getVideoData?.().title || state.title;
-        $('src').value = 'self';
-        say(state.lines.length ? '已載入上次的歌詞。' : '影片好了，按「開始聽寫」。');
+        if (!micOnly) $('src').value = 'self';
+        say(state.lines.length ? '已載入上次的歌詞。' : micOnly ? '影片可以播放，但這支手機收不到它的聲音。要聽寫請用電腦開啟。' : '影片好了，按「開始聽寫」。');
       },
       onStateChange: e => {
         playing = e.data === 1;
@@ -99,8 +99,8 @@ async function loadVideo(id) {
       },
       onError: () => {
         player = null;
-        $('src').value = 'tab';
-        say('這支影片不允許在別的網頁播放。請另開分頁到 YouTube，再按「開始聽寫」並選那個分頁。', true);
+        if (!micOnly) $('src').value = 'tab';
+        say(micOnly ? '這支影片不允許在別的網頁播放。' : '這支影片不允許在別的網頁播放。請另開分頁到 YouTube，再按「開始聽寫」並選那個分頁。', true);
       },
     },
   });
@@ -289,5 +289,14 @@ $('copy').onclick = async () => {
 };
 
 listSaved();
-hasGPU().then(g => { if (!g) $('model').value = 'small'; });
-if (!navigator.mediaDevices?.getDisplayMedia) $('src').value = 'mic';
+// 手機瀏覽器收不到影片的聲音，只留麥克風；大模型在手機上也容易記憶體不足
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const micOnly = PHONE || !navigator.mediaDevices?.getDisplayMedia;
+if (micOnly) {
+  [...$('src').options].forEach(o => { if (o.value !== 'mic') o.remove(); });
+  say('手機不能直接聽寫這裡的影片。請改用電腦版 Chrome 或 Edge；或用另一台裝置放歌，讓這支手機用麥克風聽。');
+}
+if (PHONE) {
+  $('model').querySelector('[value=turbo]').remove();
+  $('model').value = 'base';
+} else hasGPU().then(g => { if (!g) $('model').value = 'small'; });
