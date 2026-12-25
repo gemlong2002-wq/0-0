@@ -197,7 +197,7 @@
   }
   function feed(rate, pcm, t) {
     const v = video(); if (!v) return;
-    if (rec && (t < rec.t - 2 || t > rec.t + 3)) { // 時間往回跳＝換歌或重播；往前跳＝快轉
+    if (rec && (t < rec.t - 0.3 || t > rec.t + 3)) { // 時間往回跳＝換歌或重播；往前跳＝快轉
       if (t < 5) close(); else kill('seek');
     }
     if (!rec) { if (t > 5) { rec = { dead: true, t, late: true }; return; } rec = { t, hold: [], born: Date.now() }; }
@@ -216,6 +216,7 @@
       if (Date.now() - r.born < 1500 || !id || source === null) return;
       Object.assign(r, { id, title });
     }
+    if (!mine(r) && r.dead && r.t < 5 && id && source !== null) { rec = null; return; } // 開頭幾秒就切歌，新歌重新來過
     if (!mine(r) && r.t < 20 && !r.dead && id && source !== null) Object.assign(r, { id, title }); // 開頭歌名、編號更新得慢，跟上就好
     if (!mine(r)) { if (r.t < (r.dur || 0) * 0.9) kill(''); return; } // 歌名換了但聲音還在播前一首的尾巴，留著
     r.dur = length() || r.dur;
