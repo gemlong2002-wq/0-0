@@ -38,3 +38,12 @@ test('重聽只補新句子', async () => {
   const f=await L.fillGaps([{start:0,end:4,text:'one two three'},{start:15,end:19,text:'four five six'}],19,async()=>[{timestamp:[0,1],text:'three'},{timestamp:[2,6],text:'new words here'},{timestamp:[6,8],text:'Thank you.'}]);
   assert.deepEqual(f.map(x=>[x.start,x.text]),[[6,'new words here']]);
 });
+test('降取樣：長度、音量、高頻濾除、接縫連續', () => {
+  const run=(f,rate,chunk)=>{const o=[],r=new L.Resampler(rate,b=>o.push(...b));for(let i=0;i<rate*2;i+=chunk)r.push(Float32Array.from({length:chunk},(_,k)=>Math.sin(2*Math.PI*f*(i+k)/rate)));return o;};
+  for (const rate of [44100,48000]) {
+    const a=run(1000,rate,441), b=run(1000,rate,1024);
+    assert.ok(Math.abs(a.length-32000)<=3200); assert.ok(Math.abs(L.rms(a)-0.707)<0.01);
+    for(let i=0;i<Math.min(a.length,b.length);i++) assert.ok(Math.abs(a[i]-b[i])<1e-4);
+    assert.ok(L.rms(run(12000,rate,480).slice(1600))<0.02);
+  }
+});

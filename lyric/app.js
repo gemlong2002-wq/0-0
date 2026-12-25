@@ -1,6 +1,6 @@
-import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime, fillGaps } from './lib.js?v=6';
+import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime, fillGaps, Resampler } from './lib.js?v=7';
 
-const APP_VERSION = '2026-12-25 v6';
+const APP_VERSION = '2026-12-25 v7';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -72,6 +72,22 @@ setInterval(() => {
   [...$('lines').children].forEach((li, i) => li.classList.toggle('now', i === k && playing));
 }, 200);
 
+/* ---------- 助手（Chrome 擴充功能）：直接拿到播放器的聲音 ---------- */
+let helper = false, onHelperAudio = null;
+const frame = () => player?.getIframe?.()?.contentWindow;
+const tell = cmd => frame()?.postMessage({ lyric: 1, cmd }, 'https://www.youtube.com');
+addEventListener('message', e => {
+  if (e.origin !== 'https://www.youtube.com' || e.data?.lyric !== 1 || e.source !== frame()) return;
+  if (e.data.type === 'hello') helper = true;
+  if (e.data.type === 'audio') onHelperAudio?.(e.data);
+  if (e.data.type === 'error' && job) { job.blocked = true; finish(); }
+});
+async function findHelper() {
+  helper = false;
+  for (let i = 0; i < 10 && !helper; i++) { tell('ping'); await new Promise(r => setTimeout(r, 100)); }
+  return helper;
+}
+
 /* ---------- YouTube 播放器 ---------- */
 let ytReady = null;
 const loadYT = () => ytReady ??= new Promise((ok, no) => {
@@ -91,10 +107,13 @@ async function loadVideo(id) {
   new YT.Player(box, {
     videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 },
     events: {
-      onReady: e => {
+      onReady: async e => {
         player = e.target;
         state.title = player.getVideoData?.().title || state.title;
         if (!micOnly) $('src').value = 'self';
+        const me = player;
+        if (!micOnly && await findHelper() && player === me && !job && !state.lines.length) return $('go').click();
+        if (player !== me || job) return;
         say(state.lines.length ? '已載入上次的歌詞。' : micOnly ? '影片可以播放，但這個瀏覽器收不到它的聲音。請改用「選音檔」，或用電腦版 Chrome、Edge 開啟。' : '影片好了，按「開始聽寫」。');
       },
       onStateChange: e => {
@@ -115,6 +134,9 @@ $('form').onsubmit = e => {
   const id = parseYouTube($('url').value);
   id ? loadVideo(id) : say('看不懂這個網址，請貼 YouTube 影片的網址。', true);
 };
+// 記住上次選的語言，自動開始時才不會用錯
+try { const l = localStorage.getItem('lyric-lang'); if (l && [...$('lang').options].some(o => o.value === l)) $('lang').value = l; } catch {}
+$('lang').onchange = () => { try { localStorage.setItem('lyric-lang', $('lang').value); } catch {} };
 $('saved').onchange = e => {
   const k = e.target.value; e.target.value = '';
   if (!k) return;
@@ -153,7 +175,7 @@ let worker = null, seq = 0;
 const waits = new Map();
 function ask(msg, transfer) {
   if (!worker) {
-    worker = new Worker('worker.js?v=6', { type: 'module' });
+    worker = new Worker('worker.js?v=7', { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') {
         bar(data.got / data.total);
@@ -209,16 +231,17 @@ $('go').onclick = async () => {
     return say('這首已經有歌詞，重新聽寫會蓋掉目前內容。', true);
   }
   resetGo();
+  const viaHelper = src === 'self' && helper;
   const j = job = { src, blocks: [], samples: 0, marks: [], pos: 0, ended: false, ready: false };
   $('go').hidden = true; $('stop').hidden = false; $('stop').disabled = false;
   ['lang', 'model', 'src'].forEach(i => $(i).disabled = true);
   try {
-    if (src !== 'file') {
+    if (src !== 'file' && !viaHelper) {
       say(src === 'mic' ? '請允許使用麥克風。' : '請在跳出的視窗選分頁，並開啟分享音訊。');
       j.stream = await capture(src);
       j.stream.getAudioTracks()[0].onended = finish;
       j.ctx = new AudioContext({ sampleRate: RATE });
-      await j.ctx.audioWorklet.addModule('recorder.js?v=6');
+      await j.ctx.audioWorklet.addModule('recorder.js?v=7');
       if (j.ended) return closeJob(j);
     }
 
@@ -243,6 +266,23 @@ $('go').onclick = async () => {
     if (src === 'file') {
       for (let i = 0; i < fileAudio.length; i += 1600) j.blocks.push(fileAudio.subarray(i, i + 1600));
       j.samples = fileAudio.length; j.marks = [{ a: 0, v: 0 }]; j.ended = true;
+      await listen(j);
+      return closeJob(j);
+    }
+    if (viaHelper) {
+      let rs = null, t = 0;
+      onHelperAudio = m => {
+        if (j.ended) return;
+        t = m.t;
+        if (rs?.from !== m.rate) rs = new Resampler(m.rate, block => {
+          j.marks.push({ a: j.samples / RATE, v: Math.max(0, t - block.length / RATE) });
+          j.blocks.push(block); j.samples += block.length;
+        });
+        rs.push(m.data);
+      };
+      tell('start');
+      player.setPlaybackRate?.(1); player.seekTo(0, true); player.playVideo();
+      setTimeout(() => { if (job === j && !j.samples && !playing) say('請按一下影片的播放鍵，播放後會自動開始聽。', true); j.nudged = true; }, 5000);
       await listen(j);
       return closeJob(j);
     }
@@ -320,12 +360,14 @@ function finish() { if (job) job.ended = true; }
 $('stop').onclick = () => { if (job?.ended || job?.src === 'file') job.cancel = true; finish(); $('stop').disabled = !!job?.cancel; player?.pauseVideo?.(); if (job && !job.ready) say('正在停止…'); };
 
 function closeJob(j) {
+  if (onHelperAudio) { onHelperAudio = null; tell('stop'); }
   j.stream?.getTracks().forEach(t => t.stop());
   j.ctx?.close();
   job = null; bar(null);
   $('go').hidden = false; $('stop').hidden = true;
   ['lang', 'model', 'src'].forEach(i => $(i).disabled = false);
   if (j.failed) return;
+  if (j.blocked) return say('這支影片有保護，不提供聲音，沒辦法聽寫。', true);
   if (!j.ready) return say('已停止。');
   if (state.lines.length) say(`完成，共 ${state.lines.length} 句。請對照歌曲校對一遍。`);
   else say(j.heard ? '有收到聲音，但沒聽出歌詞。可以換語言或模型再試。' : '沒有收到聲音。請確認分享時有開啟音訊，且分頁沒有靜音。', true);
