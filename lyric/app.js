@@ -1,6 +1,6 @@
 import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime } from './lib.js';
 
-const APP_VERSION = '2026-12-25 v1';
+const APP_VERSION = '2026-12-25 v2';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -219,7 +219,7 @@ $('go').onclick = async () => {
     await listen(j);
   } catch (e) {
     const no = e?.name === 'NotAllowedError';
-    say(no ? '沒有取得分享或收音權限，請再按一次「開始聽寫」。' : `沒辦法繼續：${e.message}`, true);
+    say(no ? '沒有取得分享或收音權限。請用自己電腦上的 Chrome 或 Edge 開啟，再按一次「開始聽寫」並允許分享。' : `沒辦法繼續：${e.message}`, true);
     j.failed = true;
   }
   closeJob(j);
