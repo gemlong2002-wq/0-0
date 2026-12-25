@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../lib.js';
+test('網址', () => {
+  for (const u of ['https://www.youtube.com/watch?v=abcdefghijk&t=3','https://youtu.be/abcdefghijk?si=x','https://m.youtube.com/watch?app=x&v=abcdefghijk','https://youtube.com/shorts/abcdefghijk','abcdefghijk']) assert.equal(L.parseYouTube(u),'abcdefghijk',u);
+  assert.equal(L.parseYouTube('https://example.com'),null);
+  assert.equal(L.parseYouTube('rec-1766660000000'),null);
+});
+test('時間格式', () => { assert.equal(L.lrcTime(61.239),'[01:01.24]'); assert.equal(L.lrcTime(59.999),'[01:00.00]'); assert.equal(L.fmt(125),'2:05'); });
+test('尾句被切斷時留給下一段', () => {
+  const c=[{timestamp:[0,10],text:'甲'},{timestamp:[10,24],text:'乙'},{timestamp:[24,null],text:'丙'}];
+  let r=L.digest(c,30,false); assert.equal(r.segs.length,2); assert.equal(r.advance,24);
+  r=L.digest(c,30,true); assert.equal(r.segs.length,3); assert.equal(r.segs[2].end,30);
+});
+test('單句也一定會往前走', () => assert.equal(L.digest([{timestamp:[0,null],text:'甲'}],30,false).advance,30));
+test('雜訊過濾不誤刪歌詞', () => {
+  for (const t of ['請不吝點贊訂閱','字幕由Amara提供','♪♪','谢谢观看']) assert.ok(L.isJunk(t),t);
+  for (const t of ['今天天氣很好','我想對你說謝謝','thanks for the love']) assert.ok(!L.isJunk(t),t);
+});
+test('長句拆分保留全部文字與時間', () => {
+  const r=L.splitSegment({start:0,end:10,text:'一二三四五六七八 九十一二三四五六'},true);
+  assert.equal(r.length,2); assert.equal(r[1].end,10); assert.equal(r[1].start,5);
+});
+test('重複上限與時間對應', () => {
+  const a=[]; for(let i=0;i<9;i++) L.pushLine(a,{t:i,text:'啦'}); assert.equal(a.length,4);
+  assert.equal(L.mapTime([{a:0,v:0},{a:10,v:60}],12),62); assert.equal(L.mapTime([],3),3);
+});
