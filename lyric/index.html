@@ -65,10 +65,10 @@ details p{margin:0 0 8px}
     <div class="screen" id="screen"><p>選一個音檔，或貼上 YouTube 網址</p></div>
     <div class="row">
       <label>歌曲語言<select id="lang">
-        <option value="chinese">國語</option><option value="english">英文</option><option value="japanese">日文</option><option value="korean">韓文</option>
+        <option value="auto">自動判斷</option><option value="chinese">國語</option><option value="english">英文</option><option value="japanese">日文</option><option value="korean">韓文</option>
       </select></label>
       <label>辨識模型<select id="model">
-        <option value="turbo">準確（約 760 MB，需顯示卡）</option>
+        <option value="turbo">準確（約 1.6 GB，需顯示卡）</option>
         <option value="small">一般（約 250 MB，較慢）</option>
         <option value="base">輕量（約 80 MB，較不準）</option>
       </select></label>
@@ -96,6 +96,6 @@ details p{margin:0 0 8px}
     <p class="empty" id="empty">聽到的歌詞會一句句出現在這裡。點時間可以跳回那一句重聽，點文字可以直接改。</p>
   </section>
 </main>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

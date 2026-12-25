@@ -1,6 +1,6 @@
-import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime, fillGaps, Resampler } from './lib.js?v=7';
+import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime, fillGaps, Resampler } from './lib.js?v=8';
 
-const APP_VERSION = '2026-12-25 v7';
+const APP_VERSION = '2026-12-25 v8';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -175,7 +175,7 @@ let worker = null, seq = 0;
 const waits = new Map();
 function ask(msg, transfer) {
   if (!worker) {
-    worker = new Worker('worker.js?v=7', { type: 'module' });
+    worker = new Worker('worker.js?v=8', { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') {
         bar(data.got / data.total);
@@ -241,7 +241,7 @@ $('go').onclick = async () => {
       j.stream = await capture(src);
       j.stream.getAudioTracks()[0].onended = finish;
       j.ctx = new AudioContext({ sampleRate: RATE });
-      await j.ctx.audioWorklet.addModule('recorder.js?v=7');
+      await j.ctx.audioWorklet.addModule('recorder.js?v=8');
       if (j.ended) return closeJob(j);
     }
 
@@ -250,7 +250,7 @@ $('go').onclick = async () => {
     try { await ask({ type: 'load', model: $('model').value }); }
     catch (e) {
       if ($('model').value !== 'turbo') throw loadFail(e);
-      $('model').value = 'small'; bar(0);
+      $('model').value = 'small'; j.fell = true; bar(0);
       try { await ask({ type: 'load', model: 'small' }); } catch (e2) { throw loadFail(e2); }
     }
     bar(null);
@@ -260,9 +260,7 @@ $('go').onclick = async () => {
     if (src === 'mic' || src === 'tab') { state.key = `rec-${Date.now()}`; state.title = `錄音 ${new Date().toLocaleString('zh-TW', { dateStyle: 'short', timeStyle: 'short' })}`; }
     state.lines = []; render();
     j.lang = $('lang').value;
-    if (!toTrad && j.lang === 'chinese') {
-      try { toTrad = (await import('https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/esm/cn2t.js')).Converter({ from: 'cn', to: 'tw' }); } catch {}
-    }
+    if (j.lang === 'chinese') await loadTrad();
     if (src === 'file') {
       for (let i = 0; i < fileAudio.length; i += 1600) j.blocks.push(fileAudio.subarray(i, i + 1600));
       j.samples = fileAudio.length; j.marks = [{ a: 0, v: 0 }]; j.ended = true;
@@ -282,7 +280,7 @@ $('go').onclick = async () => {
       };
       tell('start');
       player.setPlaybackRate?.(1); player.seekTo(0, true); player.playVideo();
-      setTimeout(() => { if (job === j && !j.samples && !playing) say('請按一下影片的播放鍵，播放後會自動開始聽。', true); j.nudged = true; }, 5000);
+      setTimeout(() => { j.nudged = true; }, 5000);
       await listen(j);
       return closeJob(j);
     }
@@ -324,16 +322,24 @@ function addHeard(j, segs) {
 async function hear(j, from, to) { // 單位：秒；太安靜回傳 null
   const win = slice(j, Math.round(from * RATE), Math.min(j.samples, Math.round(to * RATE)));
   if (rms(win) < 0.002) return null;
+  if (j.lang === 'auto') {
+    j.lang = (await ask({ type: 'detect', audio: win.slice() })).language || 'english';
+    if (j.lang === 'chinese') await loadTrad();
+  }
   return (await ask({ type: 'run', audio: win, language: j.lang }, [win.buffer])).chunks;
 }
 
+async function loadTrad() {
+  if (toTrad) return;
+  try { toTrad = (await import('https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/esm/cn2t.js')).Converter({ from: 'cn', to: 'tw' }); } catch {}
+}
 async function listen(j) {
   const heard = [];
   while (!j.cancel) {
     const have = j.samples - j.pos, last = j.ended;
     if (!last && have < WIN * RATE) {
       const sec = Math.floor(j.samples / RATE);
-      say(j.src === 'self' && !playing ? '影片暫停中，播放後會繼續聽。' : `正在聽 ${fmt(sec)}，約每 30 秒出現一批歌詞`);
+      say(j.src === 'self' && !playing ? (j.nudged && !j.samples ? '請按一下影片的播放鍵，播放後會自動開始聽。' : '影片暫停中，播放後會繼續聽。') : `正在聽 ${fmt(sec)}，約每 30 秒出現一批歌詞`);
       await new Promise(r => setTimeout(r, 250));
       continue;
     }
@@ -361,6 +367,7 @@ $('stop').onclick = () => { if (job?.ended || job?.src === 'file') job.cancel = 
 
 function closeJob(j) {
   if (onHelperAudio) { onHelperAudio = null; tell('stop'); }
+  if (j.fell) $('model').value = 'turbo';
   j.stream?.getTracks().forEach(t => t.stop());
   j.ctx?.close();
   job = null; bar(null);
@@ -369,7 +376,7 @@ function closeJob(j) {
   if (j.failed) return;
   if (j.blocked) return say('這支影片有保護，不提供聲音，沒辦法聽寫。', true);
   if (!j.ready) return say('已停止。');
-  if (state.lines.length) say(`完成，共 ${state.lines.length} 句。請對照歌曲校對一遍。`);
+  if (state.lines.length) say(`完成，共 ${state.lines.length} 句。${j.fell ? '注意：「準確」模型沒有啟動成功，這次用的是較不準的「一般」模型。' : '請對照歌曲校對一遍。'}`);
   else say(j.heard ? '有收到聲音，但沒聽出歌詞。可以換語言或模型再試。' : '沒有收到聲音。請確認分享時有開啟音訊，且分頁沒有靜音。', true);
 }
 function resetGo() { delete $('go').dataset.sure; $('go').textContent = '開始聽寫'; }

@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "聽歌寫詞助手",
-  "version": "3.0",
-  "description": "載入 YouTube 影片後自動聽寫，並在 YouTube Music 播歌時顯示「歌詞」資料夾裡的動態歌詞。",
-  "permissions": ["storage"],
+  "version": "4.0",
+  "description": "在 YouTube Music 播歌時顯示動態歌詞；沒有歌詞的歌，會邊播邊自動寫好。",
+  "permissions": ["storage", "unlimitedStorage", "offscreen"],
+  "host_permissions": ["https://gemlong2002-wq.github.io/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["https://www.youtube.com/embed/*"], "js": ["embed.js"], "all_frames": true, "run_at": "document_start" },

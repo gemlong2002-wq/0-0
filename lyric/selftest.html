@@ -8,12 +8,12 @@
 <button data-song="https://upload.wikimedia.org/wikipedia/commons/4/4b/Joy_To_The_World.ogg">合唱加樂隊</button><button data-song="https://upload.wikimedia.org/wikipedia/commons/c/cd/MeekerBallGame.ogg">1908 年老錄音</button>
 <pre id="out" role="status"></pre><p><a href="./">回聽歌寫詞</a></p>
 <script type="module">
-import { WIN, digest, isJunk, fillGaps, fmt } from './lib.js?v=7';
+import { WIN, digest, isJunk, fillGaps, fmt } from './lib.js?v=8';
 const out = document.getElementById('out'), log = [];
 const put = s => { out.textContent = [...log, s].join('\n'); };
 document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
   log.length = 0; put('讀取測試錄音…');
-  const w = new Worker('worker.js?v=7', { type: 'module' });
+  const w = new Worker('worker.js?v=8', { type: 'module' });
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
   let audio;
   const fail = m => { put(`失敗（${sec()} 秒）：${m}`); w.terminate(); };
@@ -35,7 +35,7 @@ document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
 });
 document.querySelectorAll('[data-song]').forEach(b => b.onclick = async () => {
   log.length = 0; put('下載歌曲…');
-  const w = new Worker('worker.js?v=7', { type: 'module' });
+  const w = new Worker('worker.js?v=8', { type: 'module' });
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
   let id = 0; const wait = new Map();
   w.onmessage = ({ data }) => {
