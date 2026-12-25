@@ -29,8 +29,9 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
       try { await opening; reply({ ok: true }); } catch (e) { reply({ ok: false, message: String(e) }); }
       opening = null;
     } else if (m.type === 'lrc') {
-      const name = fileName(m.title);
-      reply({ text: name ? await read(`lyrics/${encodeURIComponent(name)}.lrc`) : null });
+// 先找「歌名 - 歌手」，再找「歌名」；用哪一個由面板決定
+      const names = [m.artist && `${m.title} - ${m.artist}`, m.title].filter(Boolean).map(fileName).filter(Boolean);
+      reply({ texts: (await Promise.all(names.map(n => read(`lyrics/${encodeURIComponent(n)}.lrc`)))).filter(Boolean) });
     }
   })();
   return true;
