@@ -24,7 +24,7 @@
     .box{position:fixed;right:20px;bottom:92px;width:min(400px,calc(100vw - 40px));height:min(460px,calc(100vh - 190px));z-index:9999;display:flex;flex-direction:column;background:#1a2fb8;color:#fff;border-radius:10px;overflow:hidden;font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;box-shadow:0 10px 36px #0009}
     .box.small{height:auto}.box.small .list,.box.small .tune{display:none}
     .box.pip{position:static;width:100%;height:100vh;border-radius:0;box-shadow:none}
-    header{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;background:#101d7a}
+    header{flex:none;display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;background:#101d7a}
     b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
     .small b.sing{color:#ffe14d;white-space:normal}
     button{font:inherit;font-size:14px;color:#fff;background:none;border:1px solid #4358dc;border-radius:6px;min-height:36px;padding:0 10px;cursor:pointer;white-space:nowrap}
@@ -32,11 +32,11 @@
     button[hidden]{display:none}
     .bak{background:#ffe14d;color:#14195a;border-color:#ffe14d;font-weight:700}
     :focus-visible{outline:3px solid #ffe14d;outline-offset:1px}
-    .list{flex:1;overflow-y:auto;padding:40% 0;scrollbar-width:thin;scrollbar-color:#4358dc transparent}
+    .list{flex:1 1 0;min-height:0;overflow-y:auto;padding:40% 0;scrollbar-width:thin;scrollbar-color:#4358dc transparent}
     .row{display:block;width:100%;text-align:left;border:0;border-radius:0;white-space:normal;font-size:20px;font-weight:500;color:#aab6ff;padding:9px 16px;min-height:44px;transition:color .2s}
     .row.now{color:#ffe14d;font-weight:700;font-size:23px}
     .list.empty{display:grid;place-items:center;text-align:center;padding:0 24px;font-size:20px;color:#cdd5ff}
-    .tune{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;background:#101d7a;font-size:14px;color:#cdd5ff}
+    .tune{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;background:#101d7a;font-size:14px;color:#cdd5ff}
     .tune span{flex:1 1 100%}
     .tune button:disabled{display:none}
     @media(prefers-reduced-motion:reduce){.row{transition:none}}
