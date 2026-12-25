@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "聽歌寫詞助手",
-  "version": "4.3",
+  "version": "4.4",
   "description": "在 YouTube Music 播歌時顯示動態歌詞；沒有歌詞的歌，會邊播邊自動寫好。",
   "permissions": ["storage", "unlimitedStorage", "offscreen"],
   "host_permissions": ["https://gemlong2002-wq.github.io/*"],
