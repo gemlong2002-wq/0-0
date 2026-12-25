@@ -1,0 +1,32 @@
+// lyrics 是捷徑，指向 OneDrive 的「歌詞」資料夾；每次都從磁碟重新讀，檔案一放進去就看得到
+const read = async path => {
+  try { const r = await fetch(chrome.runtime.getURL(path), { cache: 'no-store' }); return r.ok ? await r.text() : null; }
+  catch { return null; }
+};
+// 和「聽歌寫詞」存檔時用同一套檔名規則
+const fileName = t => t.replace(/[\\/:*?"<>|]/g, ' ').trim();
+
+async function newer() { // 磁碟上的助手已換新版就自動更新；同一版只試一次，避免一直重來
+  try {
+    const v = JSON.parse(await read('manifest.json')).version;
+    if (v === chrome.runtime.getManifest().version) return false;
+    const { tried } = await chrome.storage.local.get('tried');
+    if (tried === v) return false;
+    await chrome.storage.local.set({ tried: v });
+    return true;
+  } catch { return false; }
+}
+
+chrome.runtime.onMessage.addListener((m, from, reply) => {
+  (async () => {
+    if (m.type === 'hello') {
+      const up = await newer();
+      reply({ up });
+      if (up) setTimeout(() => chrome.runtime.reload(), 100);
+    } else if (m.type === 'lrc') {
+      const name = fileName(m.title);
+      reply({ text: name ? await read(`lyrics/${encodeURIComponent(name)}.lrc`) : null });
+    }
+  })();
+  return true;
+});
