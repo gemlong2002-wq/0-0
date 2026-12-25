@@ -24,6 +24,13 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
       const up = await newer();
       reply({ up });
       if (up) setTimeout(() => chrome.runtime.reload(), 100);
+    } else if (m.type === 'show') { // 小視窗開著時，Mac 點 Chrome 圖示叫不回縮小的主視窗，由這裡叫
+      try {
+        const w = await chrome.windows.get(from.tab.windowId);
+        await chrome.windows.update(w.id, w.state === 'minimized' ? { state: 'normal', focused: true } : { focused: true });
+        await chrome.tabs.update(from.tab.id, { active: true });
+        reply({ ok: true });
+      } catch (e) { reply({ ok: false, message: String(e) }); }
     } else if (m.type === 'engine') {
       opening ??= (async () => { if (!(await chrome.offscreen.hasDocument())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: '在本機辨識歌詞' }); })();
       try { await opening; reply({ ok: true }); } catch (e) { reply({ ok: false, message: String(e) }); }

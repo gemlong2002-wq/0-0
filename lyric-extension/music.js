@@ -47,10 +47,10 @@
   const css = new CSSStyleSheet(); css.replaceSync(':host{all:initial}' + CSS);
   root.adoptedStyleSheets = [css];
   const box = el('div', 'box'), head = el('header'), name = el('b');
-  const mini = el('button'), top = el('button'), sw = el('button'), bak = el('button', 'bak', '自動存進歌詞資料夾');
+  const mini = el('button'), top = el('button'), sw = el('button'), back = el('button', '', '叫出 Chrome'), bak = el('button', 'bak', '自動存進歌詞資料夾');
   const list = el('div', 'list'), tune = el('div', 'tune'), info = el('span');
   const slow = el('button', '', '歌詞慢 0.5'), fast = el('button', '', '歌詞快 0.5');
-  head.append(name, mini, top); tune.append(info, sw, slow, fast, bak); box.append(head, list, tune); root.append(box);
+  head.append(name, mini, back, top); tune.append(info, sw, slow, fast, bak); box.append(head, list, tune); root.append(box);
   host.style.display = 'none';
   document.documentElement.append(host);
 
@@ -58,7 +58,7 @@
   function layout() {
     box.classList.toggle('small', small && !pip); box.classList.toggle('pip', !!pip);
     mini.hidden = !!pip; mini.textContent = small ? '放大' : '縮小';
-    top.textContent = pip ? '回到網頁' : '永遠在最前'; top.hidden = !pip && !window.documentPictureInPicture;
+    top.textContent = pip ? '關閉小視窗' : '永遠在最前'; back.hidden = !pip; top.hidden = !pip && !window.documentPictureInPicture;
     now = -2; heading(); showBak();
   }
   function heading() { // 縮小時，標題列改放正在唱的那句
@@ -66,6 +66,7 @@
     name.textContent = line || (small && !pip && title && !rows.length ? `${title}（${note || '無歌詞'}）` : title || '');
     name.classList.toggle('sing', !!line);
   }
+  back.onclick = () => chrome.runtime.sendMessage({ type: 'show' }).catch(() => {});
   mini.onclick = () => { small = !small; put({ small }); layout(); };
   top.onclick = async () => {
     if (pip) return pip.close();
