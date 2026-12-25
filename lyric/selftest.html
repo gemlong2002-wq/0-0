@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>聽歌寫詞 自我檢測</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;padding:24px 16px;background:#1a2fb8;color:#fff;font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}button{min-height:44px;margin:0 8px 8px 0;padding:0 16px;font:inherit;border:0;border-radius:6px;background:#ffe14d;color:#14195a}pre{white-space:pre-wrap;font:inherit}a{color:#ffe14d}</style></head>
+<body><h1>自我檢測</h1><p>用一段 11 秒的英文公開演講錄音測試辨識模型，不需要分享畫面。</p>
+<button data-m="base">測輕量</button><button data-m="small">測一般</button><button data-m="turbo">測準確</button>
+<pre id="out" role="status"></pre><p><a href="./">回聽歌寫詞</a></p>
+<script type="module">
+const out = document.getElementById('out'), log = [];
+const put = s => { out.textContent = [...log, s].join('\n'); };
+document.querySelectorAll('button').forEach(b => b.onclick = async () => {
+  log.length = 0; put('讀取測試錄音…');
+  const w = new Worker('worker.js', { type: 'module' });
+  const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
+  let audio;
+  const fail = m => { put(`失敗（${sec()} 秒）：${m}`); w.terminate(); };
+  w.onerror = e => fail(e.message || '引擎載入失敗');
+  w.onmessage = ({ data }) => {
+    if (data.type === 'progress') put(`下載模型 ${Math.round(data.got / 1e6)} / ${Math.round(data.total / 1e6)} MB`);
+    if (data.type === 'error') fail(data.message);
+    if (data.type === 'ready') { log.push(`模型就緒（${sec()} 秒）`); put('辨識中…'); w.postMessage({ type: 'run', id: 2, audio, language: 'english' }); }
+    if (data.type === 'result') { log.push(`辨識完成（共 ${sec()} 秒）`); put(data.chunks.map(c => `${c.timestamp[0]}–${c.timestamp[1]} ${c.text}`).join('\n')); w.terminate(); }
+  };
+  try {
+    const r = await fetch('https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/jfk.wav');
+    if (!r.ok) throw new Error(`錄音下載 ${r.status}`);
+    const c = new OfflineAudioContext(1, 1, 16000);
+    audio = (await c.decodeAudioData(await r.arrayBuffer())).getChannelData(0).slice();
+    log.push(`錄音 ${(audio.length / 16000).toFixed(1)} 秒`); put('載入引擎…');
+    w.postMessage({ type: 'load', id: 1, model: b.dataset.m });
+  } catch (e) { fail(e.message); }
+});
+</script></body></html>
