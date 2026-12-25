@@ -1,6 +1,6 @@
 # 聽歌寫詞
 - 純靜態網頁（GitHub Pages），無後端。Whisper 在瀏覽器內執行，不下載也不儲存 YouTube 聲音。
-- 改 `app.js` 要更新 `APP_VERSION`。純邏輯放 `lib.js`，改後跑 `npm test`。
+- 改版要更新 `APP_VERSION`，並把 index.html 與 app.js 裡所有 `?v=` 一起加一，否則手機會用到舊檔。純邏輯放 `lib.js`，改後跑 `npm test`。
 - transformers.js 固定 3.8.1：v4 早期版有時間戳合併成一段的回報，升級前先驗證。不支援自動判斷語言與粵語。
 - 禁止直接 push main；一律 `claude/` 分支＋PR。對話端在 CI 通過後可合併；本機與雲端 Code 不得合併。
 - 登入、密碼、權限、金鑰、刪除資料類改動，合併前先問 Boss。
