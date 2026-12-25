@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "聽歌寫詞助手",
-  "version": "1.0",
-  "description": "讓「聽歌寫詞」網頁直接聽到自己載入的 YouTube 影片，不用分享畫面。",
-  "content_scripts": [{
-    "matches": ["https://www.youtube.com/embed/*"],
-    "js": ["embed.js"],
-    "all_frames": true,
-    "run_at": "document_start"
-  }]
+  "version": "2.0",
+  "description": "載入 YouTube 影片後自動聽寫，並在 YouTube Music 播歌時顯示自己的動態歌詞。",
+  "permissions": ["storage"],
+  "content_scripts": [
+    { "matches": ["https://www.youtube.com/embed/*"], "js": ["embed.js"], "all_frames": true, "run_at": "document_start" },
+    { "matches": ["https://gemlong2002-wq.github.io/0-0/lyric/*"], "js": ["sync.js"] },
+    { "matches": ["https://music.youtube.com/*"], "js": ["music.js"] }
+  ]
 }
