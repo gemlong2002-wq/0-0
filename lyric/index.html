@@ -43,13 +43,13 @@ ol{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 li button{background:none;border-color:transparent;padding:0 10px}
 li .t{color:var(--soft);font-variant-numeric:tabular-nums;font-weight:400;text-align:left}
-li input{background:none;border-color:transparent;font-size:20px;font-weight:500;padding:0 6px;width:100%;min-height:52px}
-li.now input{color:var(--hot);font-weight:700}
+li textarea{font-family:inherit;color:inherit;resize:none;overflow:hidden;line-height:1.4;border:1px solid transparent;border-radius:6px;background:none;border-color:transparent;font-size:20px;font-weight:500;padding:11px 6px;width:100%;min-height:52px;display:block}
+li.now textarea{color:var(--hot);font-weight:700}
 li .x{color:var(--soft);font-size:14px}
 .empty{color:var(--soft);padding:30px 0;border-top:1px solid var(--line);margin:0}
 details{color:var(--soft);font-size:15px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline}
 details p{margin:0 0 8px}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.left{position:static}li input{font-size:18px}}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.left{position:static}li textarea{font-size:18px}}
 </style>
 </head>
 <body>
@@ -59,8 +59,10 @@ details p{margin:0 0 8px}
     <form class="row" id="form">
       <input id="url" type="text" inputmode="url" autocomplete="off" placeholder="貼上 YouTube 網址" aria-label="YouTube 網址">
       <button>載入</button>
+      <button type="button" id="pick">選音檔</button>
     </form>
-    <div class="screen" id="screen"><p>貼上網址後，影片會出現在這裡</p></div>
+    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" hidden aria-label="選音檔">
+    <div class="screen" id="screen"><p>選一個音檔，或貼上 YouTube 網址</p></div>
     <div class="row">
       <label>歌曲語言<select id="lang">
         <option value="chinese">國語</option><option value="english">英文</option><option value="japanese">日文</option><option value="korean">韓文</option>
@@ -71,16 +73,17 @@ details p{margin:0 0 8px}
         <option value="base">輕量（約 80 MB，較不準）</option>
       </select></label>
       <label>聲音來源<select id="src">
-        <option value="self">這個頁面的影片</option><option value="tab">另一個分頁</option><option value="mic">麥克風</option>
+        <option value="self">這個頁面的影片</option><option value="tab">另一個分頁</option><option value="file">選好的音檔</option><option value="mic">麥克風</option>
       </select></label>
     </div>
     <div class="row"><button class="go" id="go" style="flex:1">開始聽寫</button><button class="stop" id="stop" style="flex:1" hidden>停止</button></div>
     <div class="bar" id="bar" hidden><i></i></div>
     <p id="status" role="status"></p>
     <details><summary>使用說明</summary>
-      <p>請用電腦版 Chrome 或 Edge。按「開始聽寫」後，瀏覽器會問要分享什麼，選這個分頁，並保持「一併分享分頁音訊」開啟。</p>
+      <p>有音檔時按「選音檔」最簡單：不用播放，也不用分享畫面，手機和 Safari 都能用。</p>
+      <p>要聽 YouTube，請用電腦版 Chrome 或 Edge。按「開始聽寫」後，瀏覽器會問要分享什麼，選這個分頁，並保持「一併分享分頁音訊」開啟。</p>
       <p>歌要從頭播一遍，4 分鐘的歌約需 4 分鐘。模型只有第一次要下載。</p>
-      <p>影片不能在這裡播放時，聲音來源改選「另一個分頁」，再到 YouTube 播放。手機請選「麥克風」，用另一台裝置放歌。</p>
+      <p>影片不能在這裡播放時，聲音來源改選「另一個分頁」，再到 YouTube 播放。</p>
       <p>聲音只在您的裝置上處理，不上傳、不存檔。歌詞存在這個瀏覽器裡。</p>
     </details>
   </section>
@@ -92,6 +95,6 @@ details p{margin:0 0 8px}
     <p class="empty" id="empty">聽到的歌詞會一句句出現在這裡。點時間可以跳回那一句重聽，點文字可以直接改。</p>
   </section>
 </main>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

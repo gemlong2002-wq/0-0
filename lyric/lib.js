@@ -51,24 +51,69 @@ export function splitSegment(seg, cjk) {
 }
 
 // 把一個聲音視窗的辨識結果，轉成要保留的句子，以及下一個視窗要往前走幾秒。
-// 被視窗尾端切斷的最後一句先不收，留給下一個視窗重聽。
+// 下一段一定從「最後一句結束的地方」接著聽，不能直接跳滿 30 秒，否則接縫的字會漏掉。
 export function digest(chunks, winSec, isLast) {
   let segs = (chunks || []).map(c => ({
     start: c.timestamp?.[0] ?? 0,
     end: c.timestamp?.[1],
-    text: (c.text || '').trim(),
-  }));
+    text: (c.text || '').replace(/[♪♫♬]+|\[[^\]]*\]/g, '').trim(),
+  })).filter(s => s.text);
   let advance = winSec;
-  if (!isLast && segs.length > 1) {
+  if (!isLast) {
     const last = segs[segs.length - 1];
-    const cut = last.end == null || last.end > winSec - 0.6;
-    if (cut && last.start > 5) {
-      segs = segs.slice(0, -1);
-      advance = last.start;
+    if (!last) advance = Math.min(winSec, 20);
+    else if (last.end == null || last.end > winSec - 1.5) {
+      if (segs.length > 1 && last.start > 5) { segs = segs.slice(0, -1); advance = last.start; } // 尾句可能被切斷，整句重聽
+    } else advance = Math.max(5, last.end);
+  }
+  segs = segs.map(s => ({ ...s, end: Math.min(s.end ?? winSec, winSec) }));
+  return { segs, advance };
+}
+
+// 這句話合理唱多久：有些模型會把一句拉得很長，把後面沒聽出來的部分蓋住
+function sungEnd(h) {
+  const cjk = (h.text.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length;
+  const words = h.text.replace(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g, ' ').split(/\s+/).filter(Boolean).length;
+  return Math.min(h.end, h.start + 2 + cjk * 0.5 + words * 0.75);
+}
+export function findGaps(heard, total, min = 5) {
+  const gaps = [];
+  let at = 0;
+  for (const h of [...heard].sort((a, b) => a.start - b.start)) {
+    if (h.start - at >= min) gaps.push([at, h.start]);
+    at = Math.max(at, sungEnd(h));
+  }
+  if (total - at >= min) gaps.push([at, total]);
+  return gaps;
+}
+
+const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const FILLER = /^(thank you|thanks|you|bye|oh|okay|the end|music)[.!\s]*$/i;
+// 把空白太久的地方單獨重聽一次。run(from, to) 回傳該段的 chunks，時間以該段開頭為 0
+export async function fillGaps(heard, total, run, onGap) {
+  const found = [];
+  const gaps = findGaps(heard, total);
+  for (let g = 0; g < gaps.length; g++) {
+    let [from, to] = gaps[g];
+    const near = heard.filter(h => h.end > from - 6 && h.start < to + 6).map(h => norm(h.text));
+    while (to - from >= 2) {
+      if (onGap?.(g + 1, gaps.length) === false) return found;
+      const end = Math.min(to, from + WIN);
+      const chunks = await run(from, end);
+      if (!chunks) { from = end; continue; }
+      const { segs, advance } = digest(chunks, end - from, end >= to);
+      for (const s of segs) {
+        const n = norm(s.text);
+        if (isJunk(s.text) || FILLER.test(s.text)) continue;
+        // 邊界重聽到前後句的殘句就不收
+        const edge = s.start < 1.5 || from + s.end > to - 1.5;
+        if (edge && near.some(x => x.includes(n))) continue;
+        found.push({ start: from + s.start, end: from + s.end, text: s.text });
+      }
+      from += Math.max(2, advance);
     }
   }
-  segs = segs.map(s => ({ ...s, end: Math.min(s.end ?? winSec, winSec) })).filter(s => s.text);
-  return { segs, advance };
+  return found;
 }
 
 // 同一句連續出現太多次通常是模型卡住，最多留 4 次
