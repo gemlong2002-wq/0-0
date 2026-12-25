@@ -25,3 +25,16 @@ test('重複上限與時間對應', () => {
   const a=[]; for(let i=0;i<9;i++) L.pushLine(a,{t:i,text:'啦'}); assert.equal(a.length,4);
   assert.equal(L.mapTime([{a:0,v:0},{a:10,v:60}],12),62); assert.equal(L.mapTime([],3),3);
 });
+test('去掉音符與音樂標記', () => assert.deepEqual(L.digest([{timestamp:[0,3],text:'♪ hello ♪'},{timestamp:[3,9],text:'[music]'}],30,true).segs.map(s=>s.text),['hello']));
+test('接縫：從最後一句結束處接著聽', () => {
+  assert.equal(L.digest([{timestamp:[0,10],text:'a'},{timestamp:[10,26],text:'b'}],30,false).advance,26);
+  const r=L.digest([{timestamp:[0,10],text:'a'},{timestamp:[24,29.5],text:'b'}],30,false); assert.equal(r.advance,24); assert.equal(r.segs.length,1);
+});
+test('找出空白與被拉長的句子', () => {
+  assert.deepEqual(L.findGaps([{start:0,end:4,text:'one two three'},{start:15,end:19,text:'four five six'}],20),[[4,15]]);
+  assert.equal(L.findGaps([{start:0,end:30,text:'one two'}],30).length,1);
+});
+test('重聽只補新句子', async () => {
+  const f=await L.fillGaps([{start:0,end:4,text:'one two three'},{start:15,end:19,text:'four five six'}],19,async()=>[{timestamp:[0,1],text:'three'},{timestamp:[2,6],text:'new words here'},{timestamp:[6,8],text:'Thank you.'}]);
+  assert.deepEqual(f.map(x=>[x.start,x.text]),[[6,'new words here']]);
+});

@@ -1,6 +1,6 @@
-import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime } from './lib.js?v=4';
+import { RATE, WIN, parseYouTube, fmt, toLrc, toText, rms, isJunk, splitSegment, digest, pushLine, mapTime, fillGaps } from './lib.js?v=6';
 
-const APP_VERSION = '2026-12-25 v4';
+const APP_VERSION = '2026-12-25 v6';
 const $ = id => document.getElementById(id);
 $('ver').textContent = APP_VERSION;
 
@@ -34,12 +34,15 @@ function open(key, title) {
 }
 
 /* ---------- 歌詞 ---------- */
+// 長句自動換行，不切掉右邊的字
+function fit(el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; }
+addEventListener('resize', () => document.querySelectorAll('#lines textarea').forEach(fit));
 function row(l) {
   const li = document.createElement('li');
   const t = document.createElement('button'); t.className = 't'; t.textContent = fmt(l.t); t.title = '從這句重聽';
   t.onclick = () => { if (player?.seekTo) { player.seekTo(l.t, true); player.playVideo(); } };
-  const i = document.createElement('input'); i.value = l.text; i.setAttribute('aria-label', `${fmt(l.t)} 歌詞`);
-  i.oninput = () => { l.text = i.value; save(); };
+  const i = document.createElement('textarea'); i.rows = 1; i.value = l.text; i.setAttribute('aria-label', `${fmt(l.t)} 歌詞`);
+  i.oninput = () => { l.text = i.value.replace(/\n/g, ' '); fit(i); save(); };
   i.onkeydown = e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
@@ -49,7 +52,7 @@ function row(l) {
     l.text = l.text.slice(0, cut).trim();
     state.lines.splice(at + 1, 0, add);
     save(); render();
-    $('lines').children[at + 1].querySelector('input').focus();
+    $('lines').children[at + 1].querySelector('textarea').focus();
   };
   const x = document.createElement('button'); x.className = 'x'; x.textContent = '刪除';
   x.onclick = () => { state.lines.splice(state.lines.indexOf(l), 1); li.remove(); save(); $('empty').hidden = !!state.lines.length; };
@@ -59,6 +62,7 @@ function row(l) {
 function render() {
   $('lines').replaceChildren(...state.lines.map(row));
   $('empty').hidden = !!state.lines.length;
+  document.querySelectorAll('#lines textarea').forEach(fit);
 }
 setInterval(() => {
   if (!player?.getCurrentTime || !state.lines.length) return;
@@ -91,7 +95,7 @@ async function loadVideo(id) {
         player = e.target;
         state.title = player.getVideoData?.().title || state.title;
         if (!micOnly) $('src').value = 'self';
-        say(state.lines.length ? '已載入上次的歌詞。' : micOnly ? '影片可以播放，但這支手機收不到它的聲音。要聽寫請用電腦開啟。' : '影片好了，按「開始聽寫」。');
+        say(state.lines.length ? '已載入上次的歌詞。' : micOnly ? '影片可以播放，但這個瀏覽器收不到它的聲音。請改用「選音檔」，或用電腦版 Chrome、Edge 開啟。' : '影片好了，按「開始聽寫」。');
       },
       onStateChange: e => {
         playing = e.data === 1;
@@ -118,12 +122,38 @@ $('saved').onchange = e => {
   if (parseYouTube(k)) { $('url').value = `https://youtu.be/${k}`; loadVideo(k); } else open(k);
 };
 
+/* ---------- 音檔 ---------- */
+$('pick').onclick = () => $('file').click();
+let fileAudio = null; // 已解碼成 16 kHz 單聲道
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (job) return say('正在聽寫，請先按停止。', true);
+  say('讀取音檔中…');
+  let buf;
+  try { buf = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await f.arrayBuffer()); }
+  catch { return say('這個檔案讀不出聲音，請換成 MP3、M4A 或 WAV。', true); }
+  const out = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) out[i] += d[i] / buf.numberOfChannels; }
+  player?.destroy?.();
+  fileAudio = out;
+  const el = document.createElement('audio');
+  el.controls = true; el.src = URL.createObjectURL(f); el.style.width = '90%';
+  el.onplay = () => { playing = true; }; el.onpause = () => { playing = false; };
+  $('screen').replaceChildren(el); playing = false;
+  player = { seekTo: t => { el.currentTime = t; }, playVideo: () => el.play().catch(() => {}), pauseVideo: () => el.pause(), getCurrentTime: () => el.currentTime,
+    destroy: () => { el.pause(); URL.revokeObjectURL(el.src); fileAudio = null; } };
+  open(`file-${f.name}-${f.size}`, f.name.replace(/\.[^.]+$/, ''));
+  $('src').value = 'file';
+  say(state.lines.length ? '已載入上次的歌詞。' : `音檔好了（${fmt(out.length / RATE)}），按「開始聽寫」。`);
+};
+
 /* ---------- 辨識引擎 ---------- */
 let worker = null, seq = 0;
 const waits = new Map();
 function ask(msg, transfer) {
   if (!worker) {
-    worker = new Worker('worker.js?v=4', { type: 'module' });
+    worker = new Worker('worker.js?v=6', { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') {
         bar(data.got / data.total);
@@ -172,7 +202,8 @@ function slice(j, from, to) {
 $('go').onclick = async () => {
   if (job) return;
   const src = $('src').value;
-  if (src === 'self' && !player) return say('請先貼上 YouTube 網址並載入影片。', true);
+  if (src === 'file' && !fileAudio) return say('請先按「選音檔」。', true);
+  if (src === 'self' && (!player || fileAudio)) return say('請先貼上 YouTube 網址並載入影片。', true);
   if (state.lines.length && $('go').dataset.sure !== '1') {
     $('go').dataset.sure = '1'; $('go').textContent = '再按一次，重新聽寫';
     return say('這首已經有歌詞，重新聽寫會蓋掉目前內容。', true);
@@ -182,12 +213,14 @@ $('go').onclick = async () => {
   $('go').hidden = true; $('stop').hidden = false; $('stop').disabled = false;
   ['lang', 'model', 'src'].forEach(i => $(i).disabled = true);
   try {
-    say(src === 'mic' ? '請允許使用麥克風。' : '請在跳出的視窗選分頁，並開啟分享音訊。');
-    j.stream = await capture(src);
-    j.stream.getAudioTracks()[0].onended = finish;
-    j.ctx = new AudioContext({ sampleRate: RATE });
-    await j.ctx.audioWorklet.addModule('recorder.js?v=4');
-    if (j.ended) return closeJob(j);
+    if (src !== 'file') {
+      say(src === 'mic' ? '請允許使用麥克風。' : '請在跳出的視窗選分頁，並開啟分享音訊。');
+      j.stream = await capture(src);
+      j.stream.getAudioTracks()[0].onended = finish;
+      j.ctx = new AudioContext({ sampleRate: RATE });
+      await j.ctx.audioWorklet.addModule('recorder.js?v=6');
+      if (j.ended) return closeJob(j);
+    }
 
     say('準備辨識模型…'); bar(0);
     if ($('model').value === 'turbo' && !(await hasGPU())) $('model').value = 'small';
@@ -201,11 +234,17 @@ $('go').onclick = async () => {
     if (j.ended) return closeJob(j);
     j.ready = true;
 
-    if (src !== 'self') { state.key = `rec-${Date.now()}`; state.title = `錄音 ${new Date().toLocaleString('zh-TW', { dateStyle: 'short', timeStyle: 'short' })}`; }
+    if (src === 'mic' || src === 'tab') { state.key = `rec-${Date.now()}`; state.title = `錄音 ${new Date().toLocaleString('zh-TW', { dateStyle: 'short', timeStyle: 'short' })}`; }
     state.lines = []; render();
     j.lang = $('lang').value;
     if (!toTrad && j.lang === 'chinese') {
       try { toTrad = (await import('https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/esm/cn2t.js')).Converter({ from: 'cn', to: 'tw' }); } catch {}
+    }
+    if (src === 'file') {
+      for (let i = 0; i < fileAudio.length; i += 1600) j.blocks.push(fileAudio.subarray(i, i + 1600));
+      j.samples = fileAudio.length; j.marks = [{ a: 0, v: 0 }]; j.ended = true;
+      await listen(j);
+      return closeJob(j);
     }
     const node = new AudioWorkletNode(j.ctx, 'tap');
     node.port.onmessage = ({ data }) => {
@@ -225,8 +264,32 @@ $('go').onclick = async () => {
   closeJob(j);
 };
 
+// 把聽到的句子（以錄音秒數計）放進歌詞，依時間排好
+function addHeard(j, segs) {
+  for (const s of segs) {
+    const cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(s.text);
+    for (const p of splitSegment(s, cjk)) {
+      const zh = cjk && !/[\u3040-\u30ff]/.test(p.text) && j.lang === 'chinese';
+      const text = zh && toTrad ? toTrad(p.text) : p.text;
+      if (isJunk(text)) continue;
+      const line = { t: mapTime(j.marks, p.start), text };
+      const at = state.lines.findIndex(l => l.t > line.t);
+      if (at < 0) { if (pushLine(state.lines, line)) $('lines').append(row(line)); }
+      else { state.lines.splice(at, 0, line); $('lines').insertBefore(row(line), $('lines').children[at]); }
+      $('empty').hidden = true;
+    }
+  }
+  [...$('lines').querySelectorAll('textarea')].forEach(fit);
+}
+async function hear(j, from, to) { // 單位：秒；太安靜回傳 null
+  const win = slice(j, Math.round(from * RATE), Math.min(j.samples, Math.round(to * RATE)));
+  if (rms(win) < 0.002) return null;
+  return (await ask({ type: 'run', audio: win, language: j.lang }, [win.buffer])).chunks;
+}
+
 async function listen(j) {
-  while (true) {
+  const heard = [];
+  while (!j.cancel) {
     const have = j.samples - j.pos, last = j.ended;
     if (!last && have < WIN * RATE) {
       const sec = Math.floor(j.samples / RATE);
@@ -235,30 +298,26 @@ async function listen(j) {
       continue;
     }
     if (have < RATE * 0.5) break;
-    const n = Math.min(have, WIN * RATE), final = last && n === have;
-    if (last) say(`播完了，整理剩下的 ${fmt(have / RATE)}…`);
-    const win = slice(j, j.pos, j.pos + n), at = j.pos / RATE, sec = n / RATE;
-    if (rms(win) < 0.002) { j.quiet = (j.quiet || 0) + 1; j.pos += n; continue; }
+    const n = Math.min(have, WIN * RATE), final = last && n === have, at = j.pos / RATE, sec = n / RATE;
+    if (last) say(`聽寫中 ${fmt(at)} / ${fmt(j.samples / RATE)}`);
+    const chunks = await hear(j, at, at + sec);
+    if (!chunks) { j.pos += n; continue; }
     j.heard = true;
-    const { chunks } = await ask({ type: 'run', audio: win, language: j.lang }, [win.buffer]);
     const { segs, advance } = digest(chunks, sec, final);
-    for (const s of segs) {
-      const cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(s.text);
-      for (const p of splitSegment(s, cjk)) {
-        const zh = cjk && !/[\u3040-\u30ff]/.test(p.text) && j.lang === 'chinese';
-        const text = zh && toTrad ? toTrad(p.text) : p.text;
-        if (isJunk(text)) continue;
-        const line = { t: mapTime(j.marks, at + p.start), text };
-        if (pushLine(state.lines, line)) { $('lines').append(row(line)); $('empty').hidden = true; }
-      }
-    }
+    const abs = segs.map(s => ({ ...s, start: at + s.start, end: at + s.end }));
+    heard.push(...abs); addHeard(j, abs);
     j.pos += Math.max(RATE, Math.round(advance * RATE));
     save();
   }
+  if (j.cancel || !j.heard) return;
+  const extra = await fillGaps(heard, j.samples / RATE, (a, b) => hear(j, a, b),
+    (i, n) => { say(`重聽可能漏掉的段落 ${i} / ${n}`); return !j.cancel; });
+  addHeard(j, extra);
+  save();
 }
 
-function finish() { if (job) { job.ended = true; $('stop').disabled = true; } }
-$('stop').onclick = () => { finish(); player?.pauseVideo?.(); if (job && !job.ready) say('正在停止…'); };
+function finish() { if (job) job.ended = true; }
+$('stop').onclick = () => { if (job?.ended || job?.src === 'file') job.cancel = true; finish(); $('stop').disabled = !!job?.cancel; player?.pauseVideo?.(); if (job && !job.ready) say('正在停止…'); };
 
 function closeJob(j) {
   j.stream?.getTracks().forEach(t => t.stop());
@@ -291,10 +350,12 @@ $('copy').onclick = async () => {
 listSaved();
 // 手機瀏覽器收不到影片的聲音，只留麥克風；大模型在手機上也容易記憶體不足
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const micOnly = PHONE || !navigator.mediaDevices?.getDisplayMedia;
+const SAFARI = /^((?!chrome|chromium|edg|android).)*safari/i.test(navigator.userAgent);
+const FIREFOX = /firefox/i.test(navigator.userAgent);
+const micOnly = PHONE || SAFARI || FIREFOX || !navigator.mediaDevices?.getDisplayMedia; // 這些瀏覽器分享畫面時不給聲音
 if (micOnly) {
-  [...$('src').options].forEach(o => { if (o.value !== 'mic') o.remove(); });
-  say('手機不能直接聽寫這裡的影片。請改用電腦版 Chrome 或 Edge；或用另一台裝置放歌，讓這支手機用麥克風聽。');
+  [...$('src').options].forEach(o => { if (o.value === 'self' || o.value === 'tab') o.remove(); });
+  say('請按「選音檔」挑一首歌。要直接聽寫 YouTube 影片，請用電腦版 Chrome 或 Edge。');
 }
 if (PHONE) {
   $('model').querySelector('[value=turbo]').remove();

@@ -8,12 +8,12 @@
 <button data-song="https://upload.wikimedia.org/wikipedia/commons/4/4b/Joy_To_The_World.ogg">合唱加樂隊</button><button data-song="https://upload.wikimedia.org/wikipedia/commons/c/cd/MeekerBallGame.ogg">1908 年老錄音</button>
 <pre id="out" role="status"></pre><p><a href="./">回聽歌寫詞</a></p>
 <script type="module">
-import { WIN, digest, isJunk, pushLine, fmt } from './lib.js?v=5';
+import { WIN, digest, isJunk, fillGaps, fmt } from './lib.js?v=6';
 const out = document.getElementById('out'), log = [];
 const put = s => { out.textContent = [...log, s].join('\n'); };
 document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
   log.length = 0; put('讀取測試錄音…');
-  const w = new Worker('worker.js', { type: 'module' });
+  const w = new Worker('worker.js?v=6', { type: 'module' });
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
   let audio;
   const fail = m => { put(`失敗（${sec()} 秒）：${m}`); w.terminate(); };
@@ -35,7 +35,7 @@ document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
 });
 document.querySelectorAll('[data-song]').forEach(b => b.onclick = async () => {
   log.length = 0; put('下載歌曲…');
-  const w = new Worker('worker.js?v=5', { type: 'module' });
+  const w = new Worker('worker.js?v=6', { type: 'module' });
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(0);
   let id = 0; const wait = new Map();
   w.onmessage = ({ data }) => {
@@ -52,16 +52,19 @@ document.querySelectorAll('[data-song]').forEach(b => b.onclick = async () => {
     const a = chs[0].map((_, i) => chs.reduce((n, c) => n + c[i], 0) / chs.length);
     log.push(`歌曲 ${fmt(buf.duration)}`);
     await ask({ type: 'load', model: 'small' });
-    const lines = [];
-    for (let pos = 0; a.length - pos > 8000;) {
-      put([...lines.map(l => `${fmt(l.t)} ${l.text}`), `聽到 ${fmt(pos / 16000)}…`].join('\n'));
-      const win = a.slice(pos, pos + WIN * 16000), last = pos + win.length >= a.length;
-      const { chunks } = await ask({ type: 'run', audio: win, language: 'english' });
-      const { segs, advance } = digest(chunks, win.length / 16000, last);
-      segs.forEach(s => { if (!isJunk(s.text)) pushLine(lines, { t: pos / 16000 + s.start, text: s.text }); });
-      pos += Math.max(16000, Math.round(advance * 16000));
+    const heard = [], total = a.length / 16000;
+    const show = () => heard.sort((x, y) => x.start - y.start).map(l => `${fmt(l.start)} ${l.text}`);
+    const run = async (f, t) => (await ask({ type: 'run', audio: a.slice(Math.round(f * 16000), Math.round(t * 16000)), language: 'english' })).chunks;
+    for (let at = 0; total - at > 0.5;) {
+      put([...show(), `聽到 ${fmt(at)}…`].join('\n'));
+      const end = Math.min(total, at + WIN);
+      const { segs, advance } = digest(await run(at, end), end - at, end >= total);
+      segs.forEach(s => { if (!isJunk(s.text)) heard.push({ start: at + s.start, end: at + s.end, text: s.text }); });
+      at += Math.max(1, advance);
     }
-    log.push(`全部完成，共 ${sec()} 秒`); put(lines.map(l => `${fmt(l.t)} ${l.text}`).join('\n'));
+    const first = heard.length;
+    heard.push(...await fillGaps(heard, total, run, (i, n) => put([...show(), `重聽 ${i} / ${n}…`].join('\n'))));
+    log.push(`全部完成，共 ${sec()} 秒，重聽補回 ${heard.length - first} 句`); put(show().join('\n'));
   } catch (e) { put(`失敗（${sec()} 秒）：${e.message}`); }
   w.terminate();
 });
