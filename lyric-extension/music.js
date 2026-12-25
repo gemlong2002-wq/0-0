@@ -59,10 +59,21 @@
   for (const e of ['wheel', 'pointerdown']) list.addEventListener(e, () => { touched = Date.now(); }, { passive: true });
 
   /* ---------- 現在播哪一首 ---------- */
+  // YouTube Music 常改版面，所以多準備幾個來源，任何一個讀得到就行
+  const text = q => document.querySelector(q)?.textContent.trim() || '';
   function playing() {
-    const title = document.querySelector('ytmusic-player-bar .title')?.textContent.trim() || '';
-    const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
+    const link = document.querySelector('#movie_player a.ytp-title-link');
+    const title = text('ytmusic-miniplayer .ytmusicTrackInfoTitle') || text('ytmusic-player-bar .title')
+      || navigator.mediaSession?.metadata?.title || link?.textContent.trim() || '';
+    let id = null;
+    try { id = new URL(link.href).searchParams.get('v'); } catch {}
+    if (!id && location.pathname === '/watch') id = new URLSearchParams(location.search).get('v');
     return { id, title };
+  }
+  function barTime() {
+    const m = text('ytmusic-miniplayer .ytMusicMiniPlayerTimeInfo').match(/^(?:(\d+):)?(\d+):(\d\d)/);
+    if (m) return (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3];
+    return Number(document.querySelector('ytmusic-player-bar #progress-bar')?.getAttribute('aria-valuenow') ?? NaN);
   }
   function find({ id, title }) {
     const n = norm(title);
@@ -92,7 +103,7 @@
   const video = () => document.querySelector('video');
   function clock() {
     const v = video(); if (!v) return null;
-    const bar = Number(document.querySelector('ytmusic-player-bar #progress-bar')?.getAttribute('aria-valuenow') ?? NaN);
+    const bar = barTime();
     if (Number.isFinite(bar) && bar !== seenBar) { seenBar = bar; gap = Math.abs(v.currentTime - bar) > 3 ? v.currentTime - bar : 0; }
     return v.currentTime - gap;
   }

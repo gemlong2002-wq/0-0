@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "聽歌寫詞助手",
-  "version": "2.0",
+  "version": "2.1",
   "description": "載入 YouTube 影片後自動聽寫，並在 YouTube Music 播歌時顯示自己的動態歌詞。",
   "permissions": ["storage"],
   "content_scripts": [
