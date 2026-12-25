@@ -17,12 +17,17 @@ async function newer() { // 磁碟上的助手已換新版就自動更新；同�
   } catch { return false; }
 }
 
+let opening = null;
 chrome.runtime.onMessage.addListener((m, from, reply) => {
   (async () => {
     if (m.type === 'hello') {
       const up = await newer();
       reply({ up });
       if (up) setTimeout(() => chrome.runtime.reload(), 100);
+    } else if (m.type === 'engine') {
+      opening ??= (async () => { if (!(await chrome.offscreen.hasDocument())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: '在本機辨識歌詞' }); })();
+      try { await opening; reply({ ok: true }); } catch (e) { reply({ ok: false, message: String(e) }); }
+      opening = null;
     } else if (m.type === 'lrc') {
       const name = fileName(m.title);
       reply({ text: name ? await read(`lyrics/${encodeURIComponent(name)}.lrc`) : null });
