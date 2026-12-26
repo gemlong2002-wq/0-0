@@ -31,7 +31,7 @@ public class Listen extends NotificationListenerService {
     public void onListenerDisconnected() { end(); }
     public void onDestroy() { end(); super.onDestroy(); }
     private void end() { live = null; getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(ses); pick(null); }
-    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (panel != null) panel.place(); }
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (panel != null) { panel.place(); h.postDelayed(() -> { if (panel != null) panel.place(); }, 600); } } // 摺疊、轉向後鏡頭位置會晚一點才更新
 
     private void pick(List<MediaController> all) {
         MediaController y = null; if (all != null) for (MediaController c : all) if (YTM.equals(c.getPackageName())) { y = c; break; }
@@ -52,7 +52,8 @@ public class Listen extends NotificationListenerService {
         if (k.equals("hide")) { shut = true; return; } if (music == null) return; MediaController.TransportControls t = music.getTransportControls();
         if (k.equals("prev")) t.skipToPrevious(); else if (k.equals("next")) t.skipToNext(); else if (playing()) t.pause(); else t.play();
     }
-    void again() { shut = false; shown = -9; run(); }
+    void again() { shut = false; shown = -9; run(); if (panel != null && !title.isEmpty()) panel.again(); }
+    void card() { shut = false; shown = -9; run(); if (panel != null && !title.isEmpty()) panel.open(!panel.isOpen()); }
     private static String str(MediaMetadata m, String k) { CharSequence s = m.getText(k); return s == null ? "" : s.toString(); }
     private boolean playing() { PlaybackState s = music == null ? null : music.getPlaybackState(); return s != null && (s.getState() == PlaybackState.STATE_PLAYING || s.getState() == PlaybackState.STATE_BUFFERING); }
     private long pos() {

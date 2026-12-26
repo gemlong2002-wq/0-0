@@ -20,4 +20,12 @@ public class LrcTest {
         assertEquals(1, Lrc.score("A", "", "a", "Heaven Hazy"));
         assertEquals(0, Lrc.score("A", "Coldplay", "a", "Heaven Hazy")); assertEquals(0, Lrc.score("", "x", "", "x")); assertEquals(0, Lrc.score("A", "x", "AB", "x"));
     }
+    @Test public void fit() {
+        Fit.Ruler r = String::length; List<Fit.Page> p = Fit.pages("The morning bus is late", 20, 20, r);
+        assertEquals(1, p.size()); assertEquals("The morning", p.get(0).left); assertEquals("bus is late", p.get(0).right);
+        p = Fit.pages("one two three four five six seven", 9, 9, r); StringBuilder b = new StringBuilder(); for (Fit.Page x : p) { assertTrue(x.left.length() <= 9 && x.right.length() <= 9); b.append(x.left).append(x.right); }
+        assertTrue(p.size() > 1); assertEquals("onetwothreefourfivesixseven", b.toString().replace(" ", ""));
+        p = Fit.pages("我數著沿路的燈，回家", 6, 6, r); assertEquals(1, p.size()); assertFalse(p.get(0).right.startsWith("，"));
+        assertEquals("abcdefghij", String.join("", Fit.pages("abcdefghij", 4, 0, r).stream().map(x -> x.left).toList())); assertEquals(1, Fit.pages("a", 5, 5, r).size());
+    }
 }

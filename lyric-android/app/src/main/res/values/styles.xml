@@ -1,1 +1,1 @@
-<resources><style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/blue</item></style><color name="blue">#1a2db5</color></resources>
+<resources><style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/blue</item></style><color name="blue">#0d0e13</color></resources>
