@@ -1,0 +1,27 @@
+name: lyric-ios
+on:
+  pull_request:
+    paths: ['lyric-ios/**', '.github/workflows/lyric-ios.yml']
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: lyric-ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen && xcodebuild -version
+      - name: build for iPhone
+        run: |
+          set -o pipefail
+          xcodebuild -project MyLyrics.xcodeproj -scheme MyLyrics -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error|warning: unused|BUILD" 
+          mkdir -p out/Payload && cp -R dd/Build/Products/Release-iphoneos/MyLyrics.app out/Payload/ && cd out && zip -qry MyLyrics.ipa Payload && rm -r Payload
+      - name: test on simulator
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'iPhone' in d['name']][-1])")
+          xcodebuild -project MyLyrics.xcodeproj -scheme MyLyrics -derivedDataPath dd -destination "id=$ID" test 2>&1 | grep -E "error|RESULT|passed|failed|average|TEST" 
+          cp /tmp/pip*.png out/ || true
+          xcrun simctl boot $ID || true; xcrun simctl bootstatus $ID; xcrun simctl install $ID dd/Build/Products/Debug-iphonesimulator/MyLyrics.app; xcrun simctl launch $ID com.theoliu.mylyrics; sleep 8; xcrun simctl io $ID screenshot out/app.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: MyLyrics, path: lyric-ios/out }

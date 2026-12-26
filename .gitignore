@@ -1,2 +1,5 @@
 lyric-extension/cloud.json
 *.private.js
+lyric-ios/MyLyrics.xcodeproj
+lyric-ios/Info.plist
+lyric-ios/App/config.json

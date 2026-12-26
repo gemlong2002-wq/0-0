@@ -1,0 +1,29 @@
+name: MyLyrics
+options: { bundleIdPrefix: com.theoliu, deploymentTarget: { iOS: "16.0" }, createIntermediateGroups: true }
+settings: { base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1", CODE_SIGNING_ALLOWED: "NO", TARGETED_DEVICE_FAMILY: "1" } }
+targets:
+  MyLyrics:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.theoliu.mylyrics, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: 我的歌詞
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSMicrophoneUsageDescription: 用麥克風聽正在播的歌，比對出是哪一首、播到第幾秒。聲音只在手機裡比對，不會錄下來或上傳。
+  MyLyricsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: MyLyrics }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
+schemes:
+  MyLyrics:
+    build: { targets: { MyLyrics: all, MyLyricsTests: [test] } }
+    test: { targets: [MyLyricsTests] }
