@@ -87,6 +87,18 @@ export function findGaps(heard, total, min = 5) {
   return gaps;
 }
 
+// 重寫後仍空著的地方，用舊歌詞補上。兩邊都是 [{t, text}]
+export function keepOld(fresh, old) {
+  const span = a => a.map((l, i) => ({ ...l, end: Math.min(sungEnd({ start: l.t, end: Infinity, text: l.text }), a[i + 1]?.t ?? Infinity) }));
+  const f = span(fresh), out = [...fresh];
+  for (const o of span(old)) {
+    const sung = f.reduce((n, x) => n + Math.max(0, Math.min(o.end, x.end) - Math.max(o.t, x.t)), 0);
+    const n = norm(o.text), near = f.some(x => x.end > o.t - 4 && x.t < o.end + 4 && (norm(x.text).includes(n) || n.includes(norm(x.text))));
+    if (!near && sung / Math.max(0.5, o.end - o.t) < 0.3) out.push({ t: o.t, text: o.text });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
 const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const FILLER = /^(thank you|thanks|you|bye|oh|okay|the end|music)[.!\s]*$/i;
 // 把空白太久的地方單獨重聽一次。run(from, to) 回傳該段的 chunks，時間以該段開頭為 0

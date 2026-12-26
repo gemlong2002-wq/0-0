@@ -47,3 +47,10 @@ test('降取樣：長度、音量、高頻濾除、接縫連續', () => {
     assert.ok(L.rms(run(12000,rate,480).slice(1600))<0.02);
   }
 });
+
+test('重寫後的空白處用舊歌詞補，已有的不重複', () => {
+  const fresh = [{ t: 10, text: 'first line here' }, { t: 40, text: 'second line here' }];
+  const old = [{ t: 9.5, text: 'First line' }, { t: 25, text: 'only the old one heard this' }, { t: 41, text: 'wrong words now' }];
+  assert.deepEqual(L.keepOld(fresh, old).map(l => l.t), [10, 25, 40]);
+  assert.deepEqual(L.keepOld(fresh, []), fresh);
+});

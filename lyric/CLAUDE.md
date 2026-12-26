@@ -8,4 +8,4 @@
 - `../lyric-extension/`（Mac 上在 ~/vibe-coding/lyric-extension）：music.js 顯示歌詞並收 YouTube Music 播放中的聲音，background.js 讀 lyrics/（捷徑，指向 OneDrive「歌詞」），offscreen.* 把聲音轉給本站的 engine.html。改它要加 manifest 版本，重新整理 YouTube Music 會自動更新。
 - 辨識邏輯都在 engine.js／worker.js／lib.js，改這裡不用動擴充功能；要一起加 `?v=`。
 - 歌詞內容不得放進 repo。
-- 自動寫的歌詞先存 chrome.storage，再由 music.js 用資料夾授權寫進「歌詞」；檔頭 [yt:影片編號]、[ar:歌手] 用來分辨同名歌，已存在的檔案一律不覆寫。
+- 自動寫的歌詞先存 chrome.storage，再由 music.js 用資料夾授權寫進「歌詞」；檔頭 [yt:影片編號]、[ar:歌手] 用來分辨同名歌，已存在的檔案不自動覆寫，只有使用者調整、翻譯、重寫時（over）才蓋過。同一時間戳的第二句中文是翻譯。

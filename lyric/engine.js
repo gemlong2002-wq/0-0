@@ -1,5 +1,5 @@
 // 給「聽歌寫詞助手」用的背景引擎：收 YouTube Music 播放中的聲音，邊播邊寫詞。全部在本機處理。
-import { RATE, WIN, Resampler, rms, digest, fillGaps, splitSegment, isJunk, pushLine, mapTime } from './lib.js?v=8';
+import { RATE, WIN, Resampler, rms, digest, fillGaps, keepOld, splitSegment, isJunk, pushLine, mapTime } from './lib.js?v=9';
 
 const host = [...(location.ancestorOrigins || [])][0] || '';
 const ok = host.startsWith('chrome-extension://');
@@ -9,7 +9,7 @@ let worker = null, seq = 0, ready = null, idle = 0;
 const waits = new Map();
 function ask(msg, move) {
   if (!worker) {
-    worker = new Worker('worker.js?v=8', { type: 'module' });
+    worker = new Worker('worker.js?v=9', { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') return send({ type: 'model', got: data.got, total: data.total });
       const w = waits.get(data.id); waits.delete(data.id);
@@ -31,8 +31,9 @@ async function trad(t) {
 const jobs = new Map(), queue = [];
 let busy = false;
 
-function begin(id) {
-  const j = { id, blocks: [], samples: 0, marks: [], pos: 0, t: 0, ended: false, cancel: false, lang: null, lines: [], heard: [] };
+function begin(id, redo, old) {
+  // 重寫時錯開起點：同一種切法再聽一次，多半漏一樣的地方（公版歌實測錯開 7 秒：20.4%→15.5%、10.4%→10.0%）
+  const j = { id, old: old || [], blocks: [], samples: 0, marks: [], pos: redo ? (((redo - 1) % 3) + 1) * 7 * RATE : 0, t: 0, ended: false, cancel: false, lang: null, lines: [], heard: [] };
   jobs.set(id, j); queue.push(j); next();
 }
 function audio(j, m) {
@@ -82,6 +83,7 @@ async function write(j) {
   }
   if (j.cancel) return;
   if (j.heard.length) await add(j, await fillGaps(j.heard, j.samples / RATE, (a, b) => hear(j, a, b), () => !j.cancel));
+  if (j.old.length && j.lines.length) j.lines = keepOld(j.lines, j.old);
   if (!j.cancel) send({ type: 'done', job: j.id, lines: j.lines, lang: j.lang });
 }
 async function next() {
@@ -99,7 +101,7 @@ if (ok) {
     const m = e.data;
     if (e.source !== parent || e.origin !== host || m?.lyric !== 1) return;
     const j = jobs.get(m.job);
-    if (m.cmd === 'begin') begin(m.job);
+    if (m.cmd === 'begin') begin(m.job, m.redo, m.old);
     if (m.cmd === 'audio') audio(j, m);
     if (m.cmd === 'end' && j) j.ended = true;
     if (m.cmd === 'drop' && j) { j.cancel = true; j.blocks = []; j.samples = 0; }
