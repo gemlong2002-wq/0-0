@@ -4,10 +4,11 @@
   try { up = (await chrome.runtime.sendMessage({ type: 'hello' }))?.up; } catch {}
   if (up) return setTimeout(() => location.reload(), 1500); // 助手剛自動更新，重新整理一次即可
 
-  let shift = {}, small = false, pip = null, auto = true, note = '';
+  let shift = {}, small = false, pip = null, auto = true, zh = false, note = '';
   let title = null, id = null, raw = null, lines = [], rows = [], now = -1, touched = 0;
 
   const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const HAN = /\p{Script=Han}/u;
   function parseLrc(text) {
     const out = [];
     for (const row of text.replace(/^\ufeff/, '').split(/\r?\n/)) {
@@ -15,7 +16,13 @@
       const words = row.replace(/\[[^\]]*\]/g, '').trim();
       for (const t of tags) if (words) out.push({ t: +t[1] * 60 + +t[2], text: words });
     }
-    return out.sort((a, b) => a.t - b.t);
+    out.sort((a, b) => a.t - b.t);
+    // 同一時間的第二句中文，是上一句的翻譯（動態歌詞的通用寫法）
+    return out.filter((l, i) => {
+      const a = out[i - 1];
+      if (!a || a.t !== l.t || a.zh || HAN.test(a.text) || !HAN.test(l.text)) return true;
+      a.zh = l.text; return false;
+    });
   }
 
   /* ---------- 畫面 ---------- */
@@ -36,6 +43,8 @@
     .list:not(.empty)::before,.list:not(.empty)::after{content:'';display:block;height:130px}
     .row{display:block;width:100%;text-align:left;border:0;border-radius:0;white-space:normal;font-size:20px;font-weight:500;color:#aab6ff;padding:9px 16px;min-height:44px;transition:color .2s}
     .row.now{color:#ffe14d;font-weight:700;font-size:23px}
+    .row small{display:block;font-size:16px;font-weight:400;color:#aab6ff}.row.now small{color:#fff;font-size:18px}
+    .row.pin{box-shadow:inset 4px 0 #ffe14d}
     .list.empty{display:grid;place-items:center;text-align:center;padding:0 24px;font-size:20px;color:#cdd5ff}
     .tune{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;background:#101d7a;font-size:14px;color:#cdd5ff}
     .tune span{flex:1 1 100%}
@@ -49,8 +58,9 @@
   const box = el('div', 'box'), head = el('header'), name = el('b');
   const mini = el('button'), top = el('button'), sw = el('button'), back = el('button', '', '叫出 Chrome'), bak = el('button', 'bak', '自動存進歌詞資料夾');
   const list = el('div', 'list'), tune = el('div', 'tune'), info = el('span');
-  const slow = el('button', '', '歌詞慢 0.5'), fast = el('button', '', '歌詞快 0.5');
-  head.append(name, mini, back, top); tune.append(info, sw, slow, fast, bak); box.append(head, list, tune); root.append(box);
+  const slow = el('button', '', '這句慢 0.5'), fast = el('button', '', '這句快 0.5');
+  const tr = el('button'), redo = el('button'), undo = el('button', '', '換回舊版');
+  head.append(name, mini, back, top); tune.append(info, slow, fast, tr, redo, undo, sw, bak); box.append(head, list, tune); root.append(box);
   host.style.display = 'none';
   document.documentElement.append(host);
 
@@ -80,12 +90,99 @@
     w.setInterval(tick, 150);
     w.addEventListener('pagehide', () => { pip = null; root.append(box); layout(); });
   };
-  const move = d => { if (!title) return; shift[title] = Math.round(((shift[title] || 0) + d) * 10) / 10; put({ shift }); now = -2; tuneText(); };
+  // 只調一句：剛按過的那句會鎖住 6 秒，連按都算在同一句；沒鎖住時就是正在唱的那句
+  let pin = -1, pinAt = 0, pinSum = 0;
+  function move(d) {
+    if (!rows.length || !id || !['file', 'auto'].includes(source)) return;
+    if (pin < 0 || Date.now() - pinAt > 6000) { pin = Math.max(0, now); pinSum = 0; }
+    pinAt = Date.now();
+    const l = lines[pin], lo = pin ? lines[pin - 1].t + 0.1 : 0, hi = pin + 1 < lines.length ? lines[pin + 1].t - 0.1 : Infinity;
+    const to = Math.round(Math.max(lo, Math.min(hi, l.t + d)) * 100) / 100, did = Math.round((to - l.t) * 100) / 100;
+    l.t = to; pinSum = Math.round((pinSum + did) * 100) / 100;
+    rows.forEach((x, i) => x.classList.toggle('pin', i === pin)); setTimeout(() => { if (Date.now() - pinAt >= 5900) rows.forEach(x => x.classList.remove('pin')); }, 6000);
+    now = -2;
+    if (!did) return hint('已經貼到前後句，不能再移了');
+    save(); hint(`「${l.text.slice(0, 14)}${l.text.length > 14 ? '…' : ''}」${pinSum ? `${pinSum > 0 ? '慢' : '快'}了 ${Math.abs(pinSum)} 秒` : '回到原位'}`, true);
+  }
   slow.onclick = () => move(0.5); fast.onclick = () => move(-0.5);
+  let hintAt = 0;
+  function hint(t, saved) { // 下方短暫提示
+    hintAt = Date.now(); info.hidden = false;
+    info.textContent = saved ? `${t}，${granted ? '已存檔' : '已存在這台 Chrome'}` : t;
+    setTimeout(() => { if (Date.now() - hintAt >= 5900) tuneText(); }, 6000);
+  }
   function tuneText() {
-    const s = shift[title] || 0;
-    info.textContent = rows.length && note ? note : !rows.length ? '' : s ? `已調${s > 0 ? '慢' : '快'} ${Math.abs(s)} 秒` : '沒對準時可微調';
-    info.hidden = !info.textContent; sw.textContent = `自動寫詞：${auto ? '開' : '關'}`;
+    const have = rows.length && ['file', 'auto'].includes(source);
+    slow.disabled = fast.disabled = !have; redo.disabled = !(have || redoing()); undo.disabled = !(have && olds.has(id));
+    redo.textContent = redoing() ? '取消重寫' : Date.now() - sure < 4000 ? '確定？再按一次' : '刪除重寫';
+    tr.textContent = `中文翻譯：${zh ? '開' : '關'}`; sw.textContent = `自動寫詞：${auto ? '開' : '關'}`;
+    if (Date.now() - hintAt < 5900) return;
+    info.textContent = rows.length && note ? note : '';
+    info.hidden = !info.textContent;
+  }
+
+  /* ---------- 改過的歌詞馬上存 ---------- */
+  // 先記在 Chrome（over 表示要蓋過資料夾裡的檔案），再寫進「歌詞」資料夾
+  let fileName = '', lang = null;
+  async function save(more) {
+    if (!id || !lines.length) return;
+    const k = `auto:${id}`, plain = lines.map(l => ({ t: l.t, text: l.text, ...(l.zh ? { zh: l.zh } : {}) }));
+    raw = JSON.stringify(plain);
+    await chrome.storage.local.set({ [k]: { title, artist: artist(), lang, lines: plain, at: Date.now(), over: true, name: fileName, ...more } });
+    clearTimeout(save.timer); save.timer = setTimeout(backup, 300);
+    if (dir && !granted && navigator.userActivation?.isActive) { granted = await allowed(true); showBak(); }
+  }
+
+  /* ---------- 刪除重寫 ---------- */
+  // 舊檔等新的寫好才蓋掉，中途反悔可以取消
+  let sure = 0, again = null; // again：正在重寫的影片編號
+  const olds = new Map();
+  const redoing = () => !!id && again === id;
+  redo.onclick = async () => {
+    if (redoing()) {
+      const k = `auto:${id}`, e = (await chrome.storage.local.get(k))[k];
+      kill('off'); again = null; note = ''; rows = []; raw = null;
+      if (e?.old) await chrome.storage.local.set({ [k]: e.old }); else await chrome.storage.local.remove(k);
+      source = null; return look();
+    }
+    if (Date.now() - sure > 4000) { sure = Date.now(); tuneText(); setTimeout(tuneText, 4100); return; }
+    sure = 0;
+    const k = `auto:${id}`, e = (await chrome.storage.local.get(k))[k];
+    const old = { title, artist: artist(), lang, lines: lines.map(l => ({ ...l })), at: Date.now(), filed: source === 'file' || !!e?.filed, over: !!e?.over, name: fileName };
+    await chrome.storage.local.set({ [k]: { title, lines: [], redo: true, n: (e?.n || 0) + 1, old, at: Date.now() } });
+    olds.delete(id); again = id; source = 'none'; tries = 0; raw = null; note = ''; draw([]);
+    rec = null; seek(0); video()?.play().catch(() => {}); say('重寫中，會從頭播一次');
+  };
+  undo.onclick = async () => { // 重寫的結果比較差時，換回原來那份
+    const o = olds.get(id); if (!o) return;
+    olds.set(id, { lines: lines.map(l => ({ ...l })), lang }); lang = o.lang; draw(o.lines, true); await save(); hint('已換成另一份', true);
+  };
+
+  /* ---------- 中文翻譯：Chrome 內建，在這台電腦上翻 ---------- */
+  const makers = {}, known = new Map();
+  tr.onclick = () => { zh = !zh; put({ zh }); draw(lines, true); if (zh) translate(); };
+  async function translate() {
+    if (!zh || !id || !['file', 'auto'].includes(source) || translate.busy) return;
+    const todo = lines.filter(l => !l.zh && /[\p{L}]/u.test(l.text) && (/[\u3040-\u30ff]/.test(l.text) || !HAN.test(l.text)));
+    if (!todo.length) return;
+    const T = window.Translator || pip?.Translator;
+    if (!T) return hint('這個瀏覽器沒有內建翻譯');
+    const all = lines.map(l => l.text).join(''), from = /[\u3040-\u30ff]/.test(all) ? 'ja' : /\p{Script=Hangul}/u.test(all) ? 'ko' : 'en', v = id;
+    translate.busy = true;
+    try {
+      const o = { sourceLanguage: from, targetLanguage: 'zh-Hant' };
+      if (!makers[from] && await T.availability(o) !== 'available') hint('第一次使用，正在準備翻譯…');
+      makers[from] ??= await T.create(o);
+      for (const l of todo) { if (!known.has(l.text)) known.set(l.text, (await makers[from].translate(l.text)).trim()); }
+      if (v === id && zh) {
+        for (const l of lines) if (!l.zh && known.has(l.text)) l.zh = known.get(l.text);
+        draw(lines, true); await save(); hint('翻譯好了', true);
+      }
+    } catch (e) {
+      console.warn('翻譯失敗', e);
+      hint(e.name === 'NotAllowedError' ? '請在 YouTube Music 網頁上，把中文翻譯關掉再開一次' : '翻譯失敗，下次播再試');
+    }
+    translate.busy = false;
   }
   sw.onclick = () => { auto = !auto; put({ auto }); if (!auto) kill('off'); else note = ''; say(note); };
   function say(t) { // 沒歌詞時顯示在中間，有歌詞時顯示在下方
@@ -118,12 +215,11 @@
   }
   function draw(next, keep) { // next：歌詞陣列
     const top0 = list.scrollTop;
-    lines = next || []; now = -2;
-    rows = lines.map(l => { const b = el('button', 'row', l.text); b.onclick = () => seek(l.t); return b; });
+    lines = next || []; now = -2; pin = -1;
+    rows = lines.map(l => { const b = el('button', 'row', l.text); if (zh && l.zh) b.append(el('small', '', l.zh)); b.onclick = () => seek(l.t); return b; });
     list.classList.toggle('empty', !rows.length);
     list.replaceChildren(...(rows.length ? rows : [el('span', '', note || '無歌詞')]));
     list.scrollTop = keep ? top0 : 0;
-    slow.disabled = fast.disabled = !rows.length;
     heading(); tuneText();
   }
   // 順序：資料夾裡同名的 .lrc → 助手自己寫好的 → 沒有
@@ -138,13 +234,20 @@
     } catch { return; }
     if (t !== title || v !== id || !r) return;
     if (mine && mine.title !== t) mine = null; // 換歌瞬間編號可能還是上一首的
-    const file = parseLrc(r.texts.find(x => belongs(x, v)) || ''), use = file.length ? file : mine?.lines || [];
+    if (mine?.redo) { if (again !== v) { again = v; tuneText(); } source = 'none'; tries = 0; return; } // 等重寫，先不拿舊檔
+    const f = mine?.over ? null : r.files.find(x => belongs(x.text, v)), file = f ? parseLrc(f.text) : [];
+    let use = file.length ? file : mine?.lines || [];
+    fileName = f?.name || mine?.name || ''; lang = mine?.lang || null;
     source = file.length ? 'file' : use.length ? 'auto' : 'none';
     tries = mine?.tries || 0;
     const sig = JSON.stringify(use);
-    if (sig === raw || (!use.length && rows.length)) return; // 正在寫的半成品不要清掉
+    if (sig === raw || (!use.length && rows.length)) return translate(); // 正在寫的半成品不要清掉
     raw = sig; if (use.length) note = '';
+    const s = shift[t]; // 舊版「整首一起調」的秒數，併進每一句
+    if (s && use.length) use = use.map(l => ({ ...l, t: Math.max(0, Math.round((l.t + s) * 100) / 100) }));
     draw(use);
+    if (s && use.length) { delete shift[t]; put({ shift }); await save(); }
+    translate();
   }
   let tries = 0;
   // 自動存的檔案帶有影片編號和歌手，同名但不同歌手的歌不能拿來用；自己做的檔案沒有標記，照用
@@ -178,26 +281,32 @@
   const stamp = t => { const c = Math.round(t * 100), p = n => String(n).padStart(2, '0'); return `[${p(Math.floor(c / 6000))}:${p(Math.floor(c / 100) % 60)}.${p(c % 100)}]`; };
   const clean = t => t.replace(/[\\/:*?"<>|]/g, ' ').trim();
   async function exists(name) { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; } }
+  const lrc = (e, v, old) => { // 覆寫時保留原檔的檔頭
+    const head = old ? old.replace(/^\ufeff/, '').split(/\r?\n/).filter(x => x.trim() && !/\[\d+:\d+(?:\.\d+)?\]/.test(x)) : [`[ti:${e.title}]`, ...(e.artist ? [`[ar:${e.artist}]`] : []), `[yt:${v}]`];
+    return '\ufeff' + [...head, ...e.lines.flatMap(l => [stamp(l.t) + l.text, ...(l.zh ? [stamp(l.t) + l.zh] : [])])].join('\n');
+  };
   async function backup() {
-    if (saving || !(granted = await allowed())) return showBak();
+    if (saving) { saving = 'more'; return; }
+    if (!(granted = await allowed())) return showBak();
     saving = true;
     let n = 0;
     try {
       for (const [k, e] of Object.entries(await chrome.storage.local.get())) {
-        if (!k.startsWith('auto:') || !e.lines?.length || e.filed) continue;
+        if (!k.startsWith('auto:') || !e.lines?.length || (e.filed && !e.over)) continue;
         const v = k.slice(5);
-        let name = `${clean(e.title)}.lrc`, old = await exists(name);
-        if (old && tag(old, 'yt') !== v && e.artist && tag(old, 'ar') && norm(tag(old, 'ar')) !== norm(e.artist)) { name = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(name); }
-        if (!old) { // 已經有檔案就不動它
+        let name = e.name || `${clean(e.title)}.lrc`, old = await exists(name);
+        if (!e.name && old && tag(old, 'yt') !== v && e.artist && tag(old, 'ar') && norm(tag(old, 'ar')) !== norm(e.artist)) { name = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(name); }
+        if (!old || e.over) { // 沒有動過的歌，已經有檔案就不覆寫
           const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
-          await w.write('\ufeff' + [`[ti:${e.title}]`, ...(e.artist ? [`[ar:${e.artist}]`] : []), `[yt:${v}]`, ...e.lines.map(l => stamp(l.t) + l.text)].join('\n'));
-          await w.close(); n++;
+          await w.write(lrc(e, v, old)); await w.close(); if (!old) n++;
         }
-        await chrome.storage.local.set({ [k]: { ...e, filed: true } });
+        const cur = (await chrome.storage.local.get(k))[k];
+        if (cur?.at === e.at) await chrome.storage.local.set({ [k]: { ...e, filed: true, over: false } }); // 寫檔期間又改了，留給下一輪
       }
-    } catch (x) { console.warn('歌詞存檔失敗', x); }
-    saving = false; showBak();
-    if (n && rows.length && !note) { info.hidden = false; info.textContent = `已存進歌詞資料夾 ${n} 首`; setTimeout(tuneText, 6000); }
+    } catch (x) { console.warn('歌詞存檔失敗', x); if (rows.length) hint('存檔失敗，稍後會再試'); }
+    const more = saving === 'more'; saving = false; showBak();
+    if (more) return backup();
+    if (n && rows.length && !note) hint(`已存進歌詞資料夾 ${n} 首`);
   }
 
   /* ---------- 時間 ---------- */
@@ -210,13 +319,14 @@
     if (Number.isFinite(bar) && bar !== seenBar) { seenBar = bar; gap = Math.abs(v.currentTime - bar) > 3 ? v.currentTime - bar : 0; }
     return v.currentTime - gap;
   }
-  function seek(t) { const v = video(); if (v) { v.currentTime = Math.max(0, t + (shift[title] || 0) + gap); touched = 0; } }
+  function seek(t) { const v = video(); if (v) { v.currentTime = Math.max(0, t + gap); touched = 0; } }
 
   /* ---------- 自動寫詞：把正在播的聲音交給本機引擎 ---------- */
   // 只收「從頭播到尾」的歌；中途快轉、變速就放棄這次，下次從頭播再寫
   let port = null, rec = null, pumpOf = null, lastData = 0;
   const jobs = new Map(); // 寫詞工作 → 歌曲
   const mine = r => r && r.id === id && r.title === title;
+  const want = () => auto || redoing();
   const post = m => { try { port?.postMessage(m); } catch { port = null; } };
 
   async function connect() {
@@ -231,10 +341,19 @@
       if (m.type === 'lines' && mine(j) && source === 'none') { note = '正在寫詞，第一次會比歌聲慢'; draw(m.lines, true); }
       if (m.type === 'done') {
         jobs.delete(m.job);
-        const has = m.lines.length > 0;
-        put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now() } : { title: j.title, lines: [], tries: j.tries + 1, at: Date.now() } });
+        const has = m.lines.length > 0, old = j.old;
+        if (again === j.id) again = null;
+        if (old) { // 重寫：有寫出來才蓋掉舊的
+          put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now(), over: true, name: old.name, n: j.n } : old });
+          if (has) olds.set(j.id, old);
+        } else put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now() } : { title: j.title, lines: [], tries: j.tries + 1, at: Date.now() } });
         if (has) setTimeout(backup, 500);
-        if (mine(j) && source === 'none') { note = ''; if (has) { source = 'auto'; raw = JSON.stringify(m.lines); draw(m.lines, true); } else say('這首沒聽到歌詞'); }
+        if (mine(j) && source === 'none') {
+          note = '';
+          if (has) { source = 'auto'; lang = m.lang; fileName = old?.name || ''; raw = JSON.stringify(m.lines); draw(m.lines, true); if (old) hint(`重寫完成：原本 ${old.lines.length} 句，現在 ${m.lines.length} 句`); translate(); }
+          else if (old) { source = null; raw = null; look(); hint('這次沒聽到歌詞，保留原來的'); }
+          else say('這首沒聽到歌詞');
+        }
       }
       if (m.type === 'fail') { jobs.delete(m.job); j.dead = true; if (mine(j)) say(/memory|alloc/i.test(m.message) ? '記憶體不足，這首沒寫成' : '寫詞引擎出錯，下次播再試'); }
     });
@@ -270,7 +389,7 @@
     const r = rec;
     if (!r) return;
     if (r.id === undefined) {
-      if (r.late) { if (source === 'none' && auto && !rows.length && note === '') say('從頭播一次，就會自動寫詞'); return; }
+      if (r.late) { if (source === 'none' && want() && !rows.length && note === '') say('從頭播一次，就會自動寫詞'); return; }
       if (Date.now() - r.born < 1500 || !id || source === null) return;
       Object.assign(r, { id, title, artist: artist() });
     }
@@ -278,19 +397,21 @@
     if (!mine(r) && r.t < 20 && !r.dead && id && source !== null) Object.assign(r, { id, title, artist: artist() }); // 開頭歌名、編號更新得慢，跟上就好
     if (!mine(r)) { if (r.t < (r.dur || 0) * 0.9) kill(''); return; } // 歌名換了但聲音還在播前一首的尾巴，留著
     r.dur = length() || r.dur;
-    if (source === 'none' && auto && !rows.length && !note && (r.why || r.job)) say(r.why || '正在寫詞…');
+    if (source === 'none' && want() && !rows.length && !note && (r.why || r.job)) say(r.why || '正在寫詞…');
     if (r.dead || r.job || r.asking) return;
-    if (!auto || source !== 'none' || tries >= 2 || jobs.size >= 3 || (r.dur && (r.dur < 40 || r.dur > 900))) {
+    if (!want() || source !== 'none' || tries >= 2 || jobs.size >= 3 || (r.dur && (r.dur < 40 || r.dur > 900))) {
       if (r.hold.length > 60) r.hold = []; // 不需要寫，別佔記憶體
-      if (r.hold.length === 0 || source !== 'none' || !auto) { r.dead = true; r.hold = []; }
-      if (source === 'none' && auto && jobs.size >= 3) say('前面的歌還在寫，這首下次再寫');
+      if (r.hold.length === 0 || source !== 'none' || !want()) { r.dead = true; r.hold = []; }
+      if (source === 'none' && want() && jobs.size >= 3) say('前面的歌還在寫，這首下次再寫');
       return;
     }
     r.asking = true;
-    const up = await connect(); r.asking = false;
+    const up = await connect(), v = r.id, e = redoing() ? (await chrome.storage.local.get(`auto:${v}`))[`auto:${v}`] : null;
+    r.asking = false;
     if (!up || r.dead) return;
-    r.job = `${r.id}-${Date.now()}`; r.tries = tries; jobs.set(r.job, r);
-    post({ cmd: 'begin', job: r.job });
+    r.old = e?.redo ? e.old || { lines: [] } : null; r.tries = tries;
+    r.job = `${v}-${Date.now()}`; jobs.set(r.job, r);
+    post({ cmd: 'begin', job: r.job, ...(r.old ? { redo: e.n || 1, old: r.old.lines } : {}) }); r.n = e?.n;
     r.hold.forEach(m => post({ ...m, job: r.job })); r.hold = [];
     if (mine(r) && !rows.length) say('正在寫詞…');
   }
@@ -321,7 +442,7 @@
   }
   function watch() { // 換歌時音軌可能悄悄斷掉，播放中 1 秒沒資料就重接
     const v = video();
-    if (!auto) { if (pumpOf?.rd) { pumpOf.rd.cancel().catch(() => {}); pumpOf = null; } return; }
+    if (!want()) { if (pumpOf?.rd) { pumpOf.rd.cancel().catch(() => {}); pumpOf = null; } return; }
     if (!v || v.paused) { if (rec?.job && rec.dur && rec.t >= rec.dur - 2) close(); return; }
     if (pumpOf === 'blocked') return;
     if (!pumpOf || pumpOf.v !== v || Date.now() - lastData > 1000) { pumpOf?.rd?.cancel().catch(() => {}); pumpOf = null; pump(v); }
@@ -332,11 +453,11 @@
     const p = playing();
     if (p.title !== title || p.id !== id) {
       ({ title, id } = p); host.style.display = title ? '' : 'none';
-      source = null; raw = null; note = ''; tries = 0; draw([]); look();
+      source = null; raw = null; note = ''; tries = 0; again = null; hintAt = 0; sure = 0; draw([]); look();
     }
     if (!rows.length) return;
     const c = clock(); if (c == null) return;
-    const t = c - (shift[title] || 0) + 0.15;
+    const t = c + 0.15;
     let k = -1;
     while (k + 1 < lines.length && lines[k + 1].t <= t) k++;
     if (k === now) return;
@@ -347,8 +468,8 @@
     }
   }
 
-  const s = await chrome.storage.local.get(['shift', 'small', 'auto']);
-  shift = s.shift || {}; small = !!s.small; auto = s.auto !== false;
+  const s = await chrome.storage.local.get(['shift', 'small', 'auto', 'zh']);
+  shift = s.shift || {}; small = !!s.small; auto = s.auto !== false; zh = !!s.zh;
   try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
   granted = await allowed(); backup();
   layout(); setInterval(tick, 150); setInterval(look, 5000); setInterval(watch, 300);
