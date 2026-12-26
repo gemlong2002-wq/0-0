@@ -25,7 +25,7 @@ public class Main extends Activity {
         go = key(v, 0xffffd95a, 0xff17181d); stuck = key(v, 0x14ffffff, Color.WHITE); stuck.setText("開關是灰色的？按這裡");
         stuck.setOnClickListener(x -> { Toast.makeText(this, "按右上角 ⋮，選「允許受限制的設定」，再回來", Toast.LENGTH_LONG).show(); open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); });
         up = key(v, 0x14ffffff, Color.WHITE); up.setTextSize(15);
-        up.setOnClickListener(x -> { Intent i = Update.ask; if (!Update.allowed(this)) open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); else if (i != null) { Update.ask = null; startActivity(i); } else Update.run(this, y -> draw()); });
+        up.setOnClickListener(x -> { Intent i = Update.ask; if (!Update.allowed(this)) open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); else if (i != null) confirm(); else Update.run(this, y -> draw()); });
         opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); v.addView(opts, new LinearLayout.LayoutParams(-1, -2)); SharedPreferences p = getSharedPreferences("set", 0);
         opt(() -> "樣子：" + (p.getString("look", "island").equals("island") ? "靈動島" : "移動視窗"), () -> p.edit().putString("look", p.getString("look", "island").equals("island") ? "box" : "island").apply());
         opt(() -> "中文翻譯：" + (p.getBoolean("zh", true) ? "開" : "關"), () -> p.edit().putBoolean("zh", !p.getBoolean("zh", true)).apply());
@@ -50,15 +50,17 @@ public class Main extends Activity {
     private void report() {
         Listen l = Listen.live; Store s = Store.get(this); android.util.DisplayMetrics m = getResources().getDisplayMetrics();
         String t = "我的歌詞 App " + Update.me(this).versionName + "\n手機：" + Build.MODEL + "，Android " + Build.VERSION.RELEASE + "，畫面 " + m.widthPixels + "×" + m.heightPixels + "@" + m.densityDpi + "\n權限：讀播放 " + canRead() + "、浮動 " + Settings.canDrawOverlays(this) + "、連線 " + (l != null)
-            + "\n正在播：" + (l == null ? "" : l.title + " / " + l.artist + " / " + l.state) + "\n歌詞 " + s.songs.size() + " 首 " + s.note + "\n\n我遇到的問題：";
+            + "\n正在播：" + (l == null ? "" : l.title + " / " + l.artist + " / " + l.state) + "\n更新：" + Update.state + " " + getSharedPreferences("set", 0).getString("updateWhy", "") + "\n歌詞 " + s.songs.size() + " 首 " + s.note + "\n\n我遇到的問題：";
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "傳給 Claude"));
     }
+    static volatile Main front;
+    void confirm() { Intent i = Update.ask; if (i != null) startActivity(i); }
     protected void onResume() {
         super.onResume();
         if (canRead() && Listen.live == null) NotificationListenerService.requestRebind(me());
-        Store.get(this).pull(x -> draw()); loop.run(); Update.run(this, x -> draw()); if (Listen.live != null) Listen.live.again();
+        Store.get(this).pull(x -> draw()); loop.run(); front = this; Update.look(this, x -> draw()); if (Listen.live != null) Listen.live.again();
     }
-    protected void onPause() { super.onPause(); h.removeCallbacks(loop); }
+    protected void onPause() { super.onPause(); front = null; h.removeCallbacks(loop); }
     private final Runnable loop = new Runnable() { public void run() { draw(); h.postDelayed(this, 1000); } };
     private void draw() {
         boolean read = canRead(), over = Settings.canDrawOverlays(this); Store s = Store.get(this); Listen l = Listen.live;
