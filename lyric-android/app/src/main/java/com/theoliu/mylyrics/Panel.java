@@ -17,7 +17,7 @@ final class Panel {
     interface Host { void key(String what); }
     private final Context c; private final WindowManager wm; private final SharedPreferences set; private final Host host; private final LongSupplier pos;
     private final LinearLayout box, head, play, keys; private final ImageView art; private final TextView song, zh; private final TextView[] around = new TextView[4]; private final Sung now;
-    private final Button cn, look; private final Icon go; private final Strip strip; private int accent = 0xffffd95a; private boolean gone; private final Handler h = new Handler(Looper.getMainLooper());
+    private final Button cn, look; private final Icon go; private Strip strip; private int accent = 0xffffd95a; private boolean gone; private final Handler h = new Handler(Looper.getMainLooper());
     private final WindowManager.LayoutParams at = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, 0, PixelFormat.TRANSLUCENT);
     private boolean on, open; private List<Lrc.Line> lines; private int n; private String title = "";
     private final Runnable fold = () -> open(false);
