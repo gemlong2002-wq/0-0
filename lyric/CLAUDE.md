@@ -12,6 +12,6 @@
 - `../lyric-phone/`：手機版。Code.gs 綁在 Boss Google 帳號的私人試算表（只放雜湊），lyric.user.js 用 iPhone 的 Userscripts 跑。網址和通關碼只放在 Mac 的 `lyric-extension/cloud.json` 與 iCloud 雲碟 `Userscripts/lyric.user.js`，不得進 repo。正本是 OneDrive「歌詞」，手機只讀。iPhone 上切出 Safari 或鎖屏時，網頁影片會被系統暫停（2026-12-26 實機確認，play() 與動態島播放鍵都無效），回來會自動續播。更新手機腳本：改 iCloud 那份，手機重新整理網頁即可。
 - `../lyric-ios/`：iPhone 專屬 App「我的歌詞」。Mac 助手（fp.js）播歌時留聲音指紋存進副本，App 用麥克風比對出歌名與秒數，以子母畫面浮在 YouTube Music 上。`fp.js` 與 `Fingerprint.swift` 是同一套算法，要一起改；`Tests/fixture.json` 是合成音樂。編譯靠 `.github/workflows/lyric-ios.yml`，成品在分支 claude/ios-build；網址與通關碼（config.json）取回後才放進安裝檔，不得進 repo。
 - `../lyric-android/`：Android 專屬 App「我的歌詞」（Z Fold8 用）。讀 YouTube Music 的播放資訊（不用麥克風），歌詞待在狀態列那一條、不擋操作。使用者只說要什麼，其餘全由 Claude 做完，不要叫他動手。
-  - 更新流程：改程式 → `app/build.gradle` 的版本代號（`?: N`）加一、版本名稱往上 → 開 PR，等 `lyric-android` 測試（模擬 Fold8 內外螢幕、自動更新）過 → 取 `claude/android-build` 的 out 跑 `ci/release.sh` → 一起合併。手機會在沒播歌時自己裝好。
+  - 更新流程：改程式 → `app/build.gradle` 的版本代號（`?: N`）加一、版本名稱往上 → 開 PR，等 `lyric-android` 測試（模擬 Fold8 內外螢幕、自動更新）過 → 取 `claude/android-build` 的 out 跑 `ci/release.sh` → 一起合併。手機會在沒播歌時自己裝好。 三星的播放標籤在最上層、會蓋住狀態列裡的東西，所以黑色塊要掛在狀態列下緣；鎖定畫面用 `Lock.java`（一般浮動視窗上不了鎖定畫面）。
   - 簽章檔不在 repo：在使用者 Mac 的 `~/vibe-coding/lyric-android-key/`。一定要用同一個簽章，換了手機就裝不上。
   - Fold8 鏡頭：外螢幕上緣正中；展開橫放在上緣約四分之三處；展開直放在側邊。

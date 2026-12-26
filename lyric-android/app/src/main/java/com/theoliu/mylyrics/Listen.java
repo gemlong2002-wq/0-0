@@ -33,7 +33,7 @@ public class Listen extends NotificationListenerService {
     private void idle() { h.removeCallbacks(upd); if (live != null) h.postDelayed(upd, 5000); }
     private void look() { try { pick(getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, Listen.class))); } catch (SecurityException e) { pick(null); } }
     public void onListenerDisconnected() { end(); }
-    public void onDestroy() { end(); super.onDestroy(); }
+    public void onDestroy() { end(); unregisterReceiver(scr); super.onDestroy(); }
     private void end() { live = null; getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(ses); pick(null); }
     public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (panel != null) { panel.place(); h.postDelayed(() -> { if (panel != null) panel.place(); }, 600); } } // 摺疊、轉向後鏡頭位置會晚一點才更新
 
@@ -42,7 +42,7 @@ public class Listen extends NotificationListenerService {
         if (y != null && music != null && y.getSessionToken().equals(music.getSessionToken())) return;
         if (music != null) music.unregisterCallback(cb);
         music = y; title = artist = ""; lines = null; shut = false; paused = 0; shown = -9;
-        if (y == null) { idle(); state = ""; h.removeCallbacks(tick); if (panel != null) panel.hide(); return; }
+        if (y == null) { idle(); state = ""; h.removeCallbacks(tick); if (panel != null) panel.hide(); if (Lock.live != null) Lock.live.end(); return; }
         y.registerCallback(cb, h); song();
     }
     private void song() {
@@ -52,7 +52,14 @@ public class Listen extends NotificationListenerService {
         title = t; artist = a; new1 = true; lines = Store.get(this).find(t, a); shut = false; shown = -9; pull(); run();
     }
     private android.graphics.Bitmap pic() { MediaMetadata m = music.getMetadata(); if (m == null) return null; android.graphics.Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART); return b != null ? b : m.getBitmap(MediaMetadata.METADATA_KEY_ART); }
-    private void key(String k) {
+    void paint() { if (Lock.live != null && music != null && !title.isEmpty()) Lock.live.paint(title, artist, pic(), lines, lines == null ? -1 : Lrc.at(lines, pos() + 120), getSharedPreferences("set", 0).getBoolean("zh", true), playing(), () -> music == null ? 0 : pos() + 120); }
+    // 螢幕一關就先把歌詞頁放好，下次亮起來就看得到
+    private final BroadcastReceiver scr = new BroadcastReceiver() { public void onReceive(Context c, Intent i) {
+        if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { if (playing() && lines != null && getSharedPreferences("set", 0).getBoolean("lock", true)) Lock.start(Listen.this); else if (Lock.live != null) Lock.live.end(); }
+        else { Lock.skip = false; if (Lock.live != null) Lock.live.end(); }
+    } };
+    public void onCreate() { super.onCreate(); IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); registerReceiver(scr, f); }
+    void key(String k) {
         if (k.equals("hide")) { shut = true; return; } if (music == null) return; MediaController.TransportControls t = music.getTransportControls();
         if (k.equals("prev")) t.skipToPrevious(); else if (k.equals("next")) t.skipToNext(); else if (playing()) t.pause(); else t.play();
     }
@@ -71,12 +78,12 @@ public class Listen extends NotificationListenerService {
         h.removeCallbacks(tick); if (music == null || panel == null || title.isEmpty()) return;
         boolean go = playing(); long t = SystemClock.elapsedRealtime();
         if (go && lines == null && t - asked > 60000) pull();
-        if (shut || (!go && paused > 0 && t - paused > 60000)) { panel.hide(); shown = -9; }
+        if (shut || (!go && paused > 0 && t - paused > 60000)) { panel.hide(); shown = -9; if (Lock.live != null && !shut) Lock.live.end(); }
         else {
             int n = lines == null ? -1 : Lrc.at(lines, pos() + 120); state = lines == null ? "無歌詞" : "歌詞同步中";
             if (new1) { panel.song(title, artist, pic()); new1 = false; }
-            if (n != shown) { panel.show(lines, n); shown = n; }
-            panel.playing(go);
+            if (n != shown) { panel.show(lines, n); shown = n; paint(); }
+            panel.playing(go); if (Lock.live != null) Lock.live.playing(go);
         }
         if (go) h.postDelayed(tick, 100); else if (!shut) h.postDelayed(tick, 5000);
     }
