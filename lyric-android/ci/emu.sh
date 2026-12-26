@@ -35,8 +35,11 @@ cover; play --es t "'Other Song'" --es a Me; sleep 2; shot 17-none; sleep 5; sho
 play $T --ei ms 5000; adb shell input keyevent HOME; sleep 3; shot 19-home
 adb shell dumpsys window windows | grep -A3 "我的歌詞" | head; adb shell dumpsys window windows | grep -q "我的歌詞"
 adb shell am force-stop $F; sleep 3; if adb shell dumpsys window windows | grep -q "Window{.*我的歌詞島"; then exit 1; fi
-adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; adb shell am start -n $P/.Main; sleep 4; shot 20-update; tap 更新到; sleep 9; shot 21-ask
-see > /tmp/w.xml; grep -qE 'text="(Update|UPDATE)"' /tmp/w.xml && tap "(Update|UPDATE)\""; sleep 12; adb shell dumpsys package $P | grep versionCode=99
+adb shell am start -n $P/.Main; sleep 3; see | grep -q "讓它自己更新"; adb shell input keyevent HOME; adb shell dumpsys package $P | grep versionCode=3
+# 全自動更新：開好允許、放歌、暫停，什麼都不按
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; play $T --ei ms 0; sleep 8; adb shell dumpsys package $P | grep versionCode=3
+play $T --ei ms 9000 --ez pause true; sleep 25; shot 20-auto; adb shell dumpsys package $P | grep versionCode=99
+play $T --ei ms 0; sleep 6; shot 21-after-auto; adb shell dumpsys window windows | grep -q "我的歌詞島"
 adb shell am start -n $P/.Main; sleep 6; shot 22-after; see | tee out/after.xml | grep -q "手機裡有 1 首"; if grep -q 缺少設定檔 out/after.xml; then exit 1; fi; if grep -q "第 1 步" out/after.xml; then exit 1; fi
 adb logcat -d | grep -A15 "FATAL EXCEPTION" | tee out/crash.txt; [ ! -s out/crash.txt ]
 echo PASS > out/result.txt

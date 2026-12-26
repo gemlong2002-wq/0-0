@@ -18,7 +18,7 @@ public class Listen extends NotificationListenerService {
     private final MediaSessionManager.OnActiveSessionsChangedListener ses = this::pick;
     private final MediaController.Callback cb = new MediaController.Callback() {
         public void onMetadataChanged(MediaMetadata m) { song(); }
-        public void onPlaybackStateChanged(PlaybackState s) { if (playing()) { shut &= paused == 0; paused = 0; } else if (paused == 0) paused = SystemClock.elapsedRealtime(); run(); }
+        public void onPlaybackStateChanged(PlaybackState s) { if (playing()) { shut &= paused == 0; paused = 0; } else { if (paused == 0) paused = SystemClock.elapsedRealtime(); idle(); } run(); }
         public void onSessionDestroyed() { look(); }
     };
 
@@ -26,8 +26,11 @@ public class Listen extends NotificationListenerService {
         live = this; if (panel == null) { panel = new Panel(this, this::key, () -> music == null ? 0 : pos() + 120); }
         MediaSessionManager m = getSystemService(MediaSessionManager.class); ComponentName me = new ComponentName(this, Listen.class);
         m.removeOnActiveSessionsChangedListener(ses); m.addOnActiveSessionsChangedListener(ses, me, h);
-        look(); pull();
+        look(); pull(); idle();
     }
+    // 沒在播才更新，免得聽到一半歌詞不見
+    private final Runnable upd = () -> { if (!playing()) Update.quiet(this); };
+    private void idle() { h.removeCallbacks(upd); if (live != null) h.postDelayed(upd, 5000); }
     private void look() { try { pick(getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, Listen.class))); } catch (SecurityException e) { pick(null); } }
     public void onListenerDisconnected() { end(); }
     public void onDestroy() { end(); super.onDestroy(); }
@@ -39,7 +42,7 @@ public class Listen extends NotificationListenerService {
         if (y != null && music != null && y.getSessionToken().equals(music.getSessionToken())) return;
         if (music != null) music.unregisterCallback(cb);
         music = y; title = artist = ""; lines = null; shut = false; paused = 0; shown = -9;
-        if (y == null) { state = ""; h.removeCallbacks(tick); if (panel != null) panel.hide(); return; }
+        if (y == null) { idle(); state = ""; h.removeCallbacks(tick); if (panel != null) panel.hide(); return; }
         y.registerCallback(cb, h); song();
     }
     private void song() {
