@@ -29,7 +29,8 @@ public class Listen extends NotificationListenerService {
         look(); pull(); idle();
     }
     // 沒在播才更新，免得聽到一半歌詞不見
-    private final Runnable upd = () -> { if (!playing()) Update.quiet(this); };
+    private final Runnable upd = () -> { if (!playing()) Update.quiet(this); again3(); };
+    private void again3() { if (live != null) h.postDelayed(this.upd, 3 * 3600000L); } // 一直沒放歌也會定時看一下
     private void idle() { h.removeCallbacks(upd); if (live != null) h.postDelayed(upd, 5000); }
     private void look() { try { pick(getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, Listen.class))); } catch (SecurityException e) { pick(null); } }
     public void onListenerDisconnected() { end(); }

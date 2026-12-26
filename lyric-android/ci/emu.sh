@@ -44,9 +44,15 @@ adb shell input keyevent 82; sleep 1; adb shell input text 1234; adb shell input
 play $T --ei ms 5000; adb shell input keyevent HOME; sleep 3; shot 19-home
 adb shell dumpsys window windows | grep -A3 "我的歌詞" | head; adb shell dumpsys window windows | grep -q "我的歌詞"
 adb shell am force-stop $F; sleep 3; if adb shell dumpsys window windows | grep -q "Window{.*我的歌詞島"; then exit 1; fi
-adb shell am start -n $P/.Main; sleep 3; see | grep -q "讓它自己更新"; adb shell input keyevent HOME; adb shell dumpsys package $P | grep versionCode=4
+adb shell am start -n $P/.Main; sleep 3; see | grep -q "讓它自己更新"; adb shell input keyevent HOME; adb shell dumpsys package $P | grep versionCode=5
 # 全自動更新：開好允許、放歌、暫停，什麼都不按
-adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; play $T --ei ms 0; sleep 8; adb shell dumpsys package $P | grep versionCode=4
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+# 要本人按的那條路：跳出系統視窗 → 按取消不會一直跳 → 再按一次就裝好
+adb shell settings put global lyric_ask 1; adb shell am start -n $P/.Main; sleep 10; shot 27-ask; see | grep -qi 'text="Update"' || bad ask
+adb shell input keyevent BACK; sleep 5; shot 28-cancel; see | grep -q "再試\|按這裡安裝" || bad cancel
+tap 按這裡; sleep 10; shot 29-ask2; tap Update; sleep 25; shot 30-hand; adb shell dumpsys package $P | grep versionCode=99 || bad hand
+adb shell settings put global lyric_ask 0; adb install -r -d app/build/outputs/apk/debug/app-debug.apk; adb shell input keyevent HOME; sleep 2
+play $T --ei ms 0; sleep 8; adb shell dumpsys package $P | grep versionCode=5
 play $T --ei ms 9000 --ez pause true; sleep 25; shot 20-auto; adb shell dumpsys package $P | grep versionCode=99
 play $T --ei ms 0; sleep 6; shot 21-after-auto; adb shell dumpsys window windows | grep -q "我的歌詞島"
 adb shell am start -n $P/.Main; sleep 6; shot 22-after; see | tee out/after.xml | grep -q "手機裡有 1 首"; if grep -q 缺少設定檔 out/after.xml; then exit 1; fi; if grep -q "第 1 步" out/after.xml; then exit 1; fi
