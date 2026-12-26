@@ -61,7 +61,7 @@ final class Panel {
         else { at.gravity = Gravity.TOP | Gravity.START; at.x = Math.round(set.getFloat("x" + kind(), .5f) * (m.widthPixels - at.width)); at.y = Math.round(set.getFloat("y" + kind(), .62f) * m.heightPixels); }
         box.setBackground(bg); box.setElevation(dp(8)); if (on) { wm.updateViewLayout(box, at); h.post(this::keep); }
     }
-    private void keep() { if (!on || island()) return; int y = clamp(at.y, scr().heightPixels - box.getHeight() - dp(8)); if (y != at.y) { at.y = y; wm.updateViewLayout(box, at); } } // 長句變高時別掉出螢幕
+    private void keep() { if (!on || island()) return; int y = clamp(at.y, scr().heightPixels - box.getHeight() - dp(60)); if (y != at.y) { at.y = y; wm.updateViewLayout(box, at); } } // 長句變高時別掉出螢幕
     static int mix(int c, float k) { return 0xff000000 | (int) (12 + (Color.red(c) - 12) * k) << 16 | (int) (13 + (Color.green(c) - 13) * k) << 8 | (int) (18 + (Color.blue(c) - 18) * k); }
     private final Runnable tap = () -> open(!open);
     private void touch() {
