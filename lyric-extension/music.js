@@ -161,23 +161,23 @@
   /* ---------- 中文翻譯：Chrome 內建，在這台電腦上翻 ---------- */
   const makers = {}, known = new Map();
   tr.onclick = () => { zh = !zh; put({ zh }); draw(lines, true); if (zh) translate(); };
-  async function translate() {
-    if (!zh || !id || !['file', 'auto'].includes(source) || translate.busy) return;
-    const todo = lines.filter(l => !l.zh && /[\p{L}]/u.test(l.text) && (/[\u3040-\u30ff]/.test(l.text) || !HAN.test(l.text)));
-    if (!todo.length) return;
+  const foreign = l => !l.zh && /\p{L}/u.test(l.text) && (/[\u3040-\u30ff]/.test(l.text) || !HAN.test(l.text));
+  async function fill(ls, tell) { // 幫一份歌詞補上中文
     const T = window.Translator || pip?.Translator;
-    if (!T) return hint('這個瀏覽器沒有內建翻譯');
-    const all = lines.map(l => l.text).join(''), from = /[\u3040-\u30ff]/.test(all) ? 'ja' : /\p{Script=Hangul}/u.test(all) ? 'ko' : 'en', v = id;
+    if (!T) throw new Error('no translator');
+    const all = ls.map(l => l.text).join(''), from = /[\u3040-\u30ff]/.test(all) ? 'ja' : /\p{Script=Hangul}/u.test(all) ? 'ko' : 'en';
+    const o = { sourceLanguage: from, targetLanguage: 'zh-Hant' };
+    if (!makers[from]) { if (await T.availability(o) !== 'available') tell?.('第一次使用，正在準備翻譯…'); makers[from] = await T.create(o); }
+    for (const l of ls) if (foreign(l)) { if (!known.has(l.text)) known.set(l.text, (await makers[from].translate(l.text)).trim()); }
+    for (const l of ls) if (foreign(l) && known.has(l.text)) l.zh = known.get(l.text);
+  }
+  async function translate() {
+    if (!zh || !id || !['file', 'auto'].includes(source) || translate.busy || !lines.some(foreign)) return;
+    const v = id, ls = lines.map(l => ({ ...l }));
     translate.busy = true;
     try {
-      const o = { sourceLanguage: from, targetLanguage: 'zh-Hant' };
-      if (!makers[from] && await T.availability(o) !== 'available') hint('第一次使用，正在準備翻譯…');
-      makers[from] ??= await T.create(o);
-      for (const l of todo) { if (!known.has(l.text)) known.set(l.text, (await makers[from].translate(l.text)).trim()); }
-      if (v === id && zh) {
-        for (const l of lines) if (!l.zh && known.has(l.text)) l.zh = known.get(l.text);
-        draw(lines, true); await save(); hint('翻譯好了', true);
-      }
+      await fill(ls, hint);
+      if (v === id && zh && ls.length === lines.length) { lines.forEach((l, i) => { if (ls[i].zh) l.zh = ls[i].zh; }); draw(lines, true); await save(); hint('翻譯好了', true); }
     } catch (e) {
       console.warn('翻譯失敗', e);
       hint(e.name === 'NotAllowedError' ? '請在 YouTube Music 網頁上，把中文翻譯關掉再開一次' : '翻譯失敗，下次播再試');
@@ -335,13 +335,14 @@
     if (!r?.ok) return false;
     port ??= chrome.runtime.connect({ name: 'lyric' });
     port.onDisconnect.addListener(() => { port = null; for (const x of jobs.values()) x.dead = true; jobs.clear(); });
-    port.onMessage.addListener(m => {
+    port.onMessage.addListener(async m => {
       if (m.type === 'model') { if (rec && mine(rec) && !rows.length) say(`第一次使用，準備辨識模型 ${Math.round(m.got / m.total * 100)}%`); return; }
       const j = jobs.get(m.job); if (!j) return;
       if (m.type === 'lines' && mine(j) && source === 'none') { note = '正在寫詞，第一次會比歌聲慢'; draw(m.lines, true); }
       if (m.type === 'done') {
         jobs.delete(m.job);
         const has = m.lines.length > 0, old = j.old;
+        if (has && zh) try { await fill(m.lines); } catch (e) { console.warn('翻譯失敗', e); }
         if (again === j.id) again = null;
         if (old) { // 重寫：有寫出來才蓋掉舊的
           put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now(), over: true, name: old.name, n: j.n } : old });
