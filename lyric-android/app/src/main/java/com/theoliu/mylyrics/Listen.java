@@ -55,7 +55,7 @@ public class Listen extends NotificationListenerService {
     void paint() { if (Lock.live != null && music != null && !title.isEmpty()) Lock.live.paint(title, artist, pic(), lines, lines == null ? -1 : Lrc.at(lines, pos() + 120), getSharedPreferences("set", 0).getBoolean("zh", true), playing(), () -> music == null ? 0 : pos() + 120); }
     // 螢幕一關就先把歌詞頁放好，下次亮起來就看得到
     private final BroadcastReceiver scr = new BroadcastReceiver() { public void onReceive(Context c, Intent i) {
-        if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { if (playing() && lines != null && getSharedPreferences("set", 0).getBoolean("lock", true)) Lock.start(Listen.this); }
+        if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { if (playing() && lines != null && getSharedPreferences("set", 0).getBoolean("lock", true)) Lock.start(Listen.this); else if (Lock.live != null) Lock.live.end(); }
         else { Lock.skip = false; if (Lock.live != null) Lock.live.end(); }
     } };
     public void onCreate() { super.onCreate(); IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); registerReceiver(scr, f); }

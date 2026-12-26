@@ -35,6 +35,7 @@ public class Lock extends Activity {
         TextView hint = new TextView(this); hint.setText("往上滑解鎖"); hint.setTextSize(13); hint.setTextColor(0x80ffffff); hint.setGravity(Gravity.CENTER); hint.setPadding(0, dp(22), 0, dp(8)); v.addView(hint, -1, -2);
         FrameLayout all = new FrameLayout(this); all.addView(v, -1, -1); TextView x = new TextView(this); x.setText("✕"); x.setTextSize(20); x.setTextColor(0xa0ffffff); x.setGravity(Gravity.CENTER); x.setContentDescription("回到原本的鎖定畫面"); FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP | Gravity.END); p.topMargin = dp(44); p.rightMargin = dp(10); all.addView(x, p);
         x.setOnClickListener(q -> { skip = true; end(); });
+        all.setOnApplyWindowInsetsListener((q, i) -> { v.setPadding(dp(28), dp(56), dp(28), dp(12) + i.getSystemWindowInsetBottom()); return i; });
         setContentView(all); if (Build.VERSION.SDK_INT >= 30) { WindowInsetsController k = getWindow().getInsetsController(); if (k != null) k.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS); }
         if (Listen.live != null) Listen.live.paint(); else end();
     }

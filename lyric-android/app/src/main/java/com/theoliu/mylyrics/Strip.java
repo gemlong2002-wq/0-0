@@ -33,7 +33,7 @@ final class Strip extends View {
             public boolean onFling(MotionEvent a, MotionEvent b, float x, float y) { if (y > Math.abs(x)) act.on(false); return true; }
         });
         setOnTouchListener((v, e) -> { // 兩下自己判斷：系統的限制（間隔 40～300 毫秒）太嚴，常常點了沒反應
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { long gap = e.getEventTime() - last; android.util.Log.i("lyric", "tap gap " + gap); last = e.getEventTime(); if (gap < 450) { last = 0; MotionEvent x = MotionEvent.obtain(e); x.setAction(MotionEvent.ACTION_CANCEL); hand.onTouchEvent(x); x.recycle(); post(() -> act.on(true)); return true; } }
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { long gap = e.getEventTime() - last; last = e.getEventTime(); if (gap < 450) { last = 0; MotionEvent x = MotionEvent.obtain(e); x.setAction(MotionEvent.ACTION_CANCEL); hand.onTouchEvent(x); x.recycle(); post(() -> act.on(true)); return true; } }
             return hand.onTouchEvent(e);
         });
         setOnApplyWindowInsetsListener((v, i) -> { if (android.os.Build.VERSION.SDK_INT >= 30) { boolean b = i.isVisible(WindowInsets.Type.statusBars()); if (b != bars) { bars = b; animate().alpha(b ? 1 : 0).setDuration(200); post(this::place); } } return i; }); // 全螢幕看影片時讓開
