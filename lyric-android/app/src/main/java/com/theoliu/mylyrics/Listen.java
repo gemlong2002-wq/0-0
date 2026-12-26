@@ -19,22 +19,23 @@ public class Listen extends NotificationListenerService {
     private final MediaController.Callback cb = new MediaController.Callback() {
         public void onMetadataChanged(MediaMetadata m) { song(); }
         public void onPlaybackStateChanged(PlaybackState s) { if (playing()) { shut &= paused == 0; paused = 0; } else if (paused == 0) paused = SystemClock.elapsedRealtime(); run(); }
-        public void onSessionDestroyed() { pick(null); }
+        public void onSessionDestroyed() { look(); }
     };
 
     public void onListenerConnected() {
         live = this; if (panel == null) { panel = new Panel(this, this::key, () -> music == null ? 0 : pos() + 120); }
         MediaSessionManager m = getSystemService(MediaSessionManager.class); ComponentName me = new ComponentName(this, Listen.class);
         m.removeOnActiveSessionsChangedListener(ses); m.addOnActiveSessionsChangedListener(ses, me, h);
-        pick(m.getActiveSessions(me)); pull();
+        look(); pull();
     }
+    private void look() { try { pick(getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, Listen.class))); } catch (SecurityException e) { pick(null); } }
     public void onListenerDisconnected() { end(); }
     public void onDestroy() { end(); super.onDestroy(); }
     private void end() { live = null; getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(ses); pick(null); }
     public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (panel != null) { panel.place(); h.postDelayed(() -> { if (panel != null) panel.place(); }, 600); } } // 摺疊、轉向後鏡頭位置會晚一點才更新
 
     private void pick(List<MediaController> all) {
-        MediaController y = null; if (all != null) for (MediaController c : all) if (YTM.equals(c.getPackageName())) { y = c; break; }
+        MediaController y = null; if (all != null) for (MediaController c : all) if (YTM.equals(c.getPackageName())) { boolean p = c.getPlaybackState() != null && c.getPlaybackState().getState() == PlaybackState.STATE_PLAYING; if (y == null || p) y = c; if (p) break; } // 摺疊時播放器可能重開，跟著真的在播的那個
         if (y != null && music != null && y.getSessionToken().equals(music.getSessionToken())) return;
         if (music != null) music.unregisterCallback(cb);
         music = y; title = artist = ""; lines = null; shut = false; paused = 0; shown = -9;

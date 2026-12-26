@@ -18,6 +18,7 @@ public class Play extends Activity {
         s = new MediaSession(this, "fake"); s.setActive(true); go(getIntent());
     }
     protected void onNewIntent(Intent i) { super.onNewIntent(i); go(i); }
+    protected void onDestroy() { s.release(); super.onDestroy(); }
     void go(Intent i) {
         String t = i.getStringExtra("t"), a = i.getStringExtra("a"); if (t == null) t = "Test Song";
         v.setText("YouTube Music (fake)\n\n" + t);

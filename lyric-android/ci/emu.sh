@@ -9,8 +9,8 @@ for n in re.findall(r'<node[^>]*>',open('/tmp/w.xml').read()):
   if re.search(r'text="[^"]*'+sys.argv[1],n): b=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])));print((b[0]+b[2])//2,(b[1]+b[3])//2);break
 P
 }
-cover() { adb shell settings put global lyric_lens 603,38,645,80; adb shell wm size 1248x1972; adb shell wm density 420; sleep 4; }
-inner() { adb shell settings put global lyric_lens 1840,38,1882,80; adb shell wm size 2448x1848; adb shell wm density 400; sleep 4; }
+cover() { adb shell settings put global lyric_lens 603,10,645,52; adb shell wm size 1248x1972; adb shell wm density 420; sleep 4; }
+inner() { adb shell settings put global lyric_lens 1440,10,1482,52; adb shell wm size 1920x1450; adb shell wm density 314; sleep 4; }
 tall() { adb shell settings put global lyric_lens null; adb shell wm size 1848x2448; adb shell wm density 400; sleep 4; }
 cover
 adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r fake/build/outputs/apk/debug/fake-debug.apk

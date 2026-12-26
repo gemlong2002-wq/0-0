@@ -22,7 +22,7 @@ final class Strip extends View {
     Strip(Context c, LongSupplier pos) {
         super(c); this.pos = pos; wm = c.getSystemService(WindowManager.class); set = c.getSharedPreferences("set", 0); at.gravity = Gravity.TOP | Gravity.START; at.setTitle("我的歌詞島"); at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         ink.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); sub.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); sub.setColor(0xccffffff); fill.setColor(Color.BLACK);
-        setOnApplyWindowInsetsListener((v, i) -> { if (android.os.Build.VERSION.SDK_INT >= 30) { boolean b = i.isVisible(WindowInsets.Type.statusBars()); if (b != bars) { bars = b; animate().alpha(b ? 1 : 0).setDuration(200); } } return i; }); // 全螢幕看影片時讓開
+        setOnApplyWindowInsetsListener((v, i) -> { if (android.os.Build.VERSION.SDK_INT >= 30) { boolean b = i.isVisible(WindowInsets.Type.statusBars()); if (b != bars) { bars = b; animate().alpha(b ? 1 : 0).setDuration(200); post(this::place); } } return i; }); // 全螢幕看影片時讓開
     }
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     void accent(int c) { accent = c; invalidate(); }
@@ -41,7 +41,9 @@ final class Strip extends View {
         cy = split ? lens.centerY() : bar / 2f; half = Math.max(dp(11), Math.min(dp(15), Math.min(cy - dp(1), bar - cy + dp(2)))); float edge = dp((big ? 150 : 92) - set.getInt("wide", 0));
         cx = split ? lens.centerX() : w / 2f; x0 = edge; x1 = w - edge; if (!split && lens != null) { if (lens.centerX() > w / 2) x1 = Math.min(x1, lens.left - dp(14)); else x0 = Math.max(x0, lens.right + dp(14)); }
         gapL = split ? lens.left - dp(7) : cx; gapR = split ? lens.right + dp(7) : cx;
-        at.height = Math.round(cy + half + (below ? dp(21) : 0) + dp(2)); at.alpha = below ? .8f : 1; // 超出狀態列時，要夠透明系統才會讓手指穿過去
+        at.height = Math.round(cy + half + (below ? dp(21) : 0) + 1);
+        // 整條都在狀態列裡：系統的狀態列本來就在上層收手指，可以用實心黑。超出來、或全螢幕時：改成手指穿透（系統規定要半透明）
+        boolean pass = !bars || at.height > bar + 2; at.alpha = pass ? .8f : 1; at.flags = pass ? at.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : at.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (on) { wm.updateViewLayout(this, at); fit(false); }
     }
     private void fit(boolean fresh) {

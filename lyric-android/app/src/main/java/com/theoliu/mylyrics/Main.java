@@ -24,6 +24,7 @@ public class Main extends Activity {
         text(v, "我的歌詞", 30, 0xffffd95a); head = text(v, "", 21, Color.WHITE); info = text(v, "", 15, 0x99ffffff);
         go = key(v, 0xffffd95a, 0xff17181d); stuck = key(v, 0x14ffffff, Color.WHITE); stuck.setText("開關是灰色的？按這裡");
         stuck.setOnClickListener(x -> { Toast.makeText(this, "按右上角 ⋮，選「允許受限制的設定」，再回來", Toast.LENGTH_LONG).show(); open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); });
+        up = key(v, 0x14ffffff, Color.WHITE);
         opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); v.addView(opts, new LinearLayout.LayoutParams(-1, -2)); SharedPreferences p = getSharedPreferences("set", 0);
         opt(() -> "樣子：" + (p.getString("look", "island").equals("island") ? "靈動島（在最上面那一條）" : "浮動框（可以拖）"), () -> p.edit().putString("look", p.getString("look", "island").equals("island") ? "box" : "island").apply());
         opt(() -> "中文翻譯：" + (p.getBoolean("zh", true) ? "開" : "關"), () -> p.edit().putBoolean("zh", !p.getBoolean("zh", true)).apply());
@@ -31,7 +32,7 @@ public class Main extends Activity {
         opt(() -> "字的大小：" + new String[]{"標準", "大", "特大"}[p.getInt("big", 0)], () -> p.edit().putInt("big", (p.getInt("big", 0) + 1) % 3).apply());
         opt(() -> "靈動島寬度：" + (p.getInt("wide", 0) == 0 ? "標準" : p.getInt("wide", 0) > 0 ? "寬" : "窄"), () -> { int w = p.getInt("wide", 0); p.edit().putInt("wide", w == 0 ? 24 : w > 0 ? -24 : 0).apply(); });
         if (Build.VERSION.SDK_INT >= 33) opt(() -> "在下拉選單放「歌詞」按鈕", () -> getSystemService(android.app.StatusBarManager.class).requestAddTileService(new ComponentName(this, Tile.class), "歌詞", android.graphics.drawable.Icon.createWithResource(this, R.drawable.lines), Runnable::run, r -> { }));
-        up = key(v, 0x14ffffff, Color.WHITE); say = key(v, 0x14ffffff, Color.WHITE); say.setText("有問題，傳給 Claude"); say.setOnClickListener(x -> report());
+        say = key(v, 0x14ffffff, Color.WHITE); say.setText("有問題，傳給 Claude"); say.setOnClickListener(x -> report());
         update = new Update(this, up);
         ScrollView s = new ScrollView(this); s.setFitsSystemWindows(true); s.setBackgroundColor(0xff0d0e13); s.addView(v); setContentView(s);
     }
