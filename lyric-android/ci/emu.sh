@@ -51,7 +51,7 @@ adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
 # 要本人按的那條路：跳出系統視窗 → 按取消不會一直跳 → 再按一次就裝好
 adb shell settings put global lyric_ask 1; adb shell am start -n $P/.Main; sleep 10; shot 27-ask; see | grep -qi 'text="Update"' || bad ask
 adb shell input keyevent BACK; sleep 5; shot 28-cancel; see | grep -q "再試\|按這裡安裝" || bad cancel
-tap 按這裡; sleep 10; shot 29-ask2; tap Update; sleep 25; shot 30-hand; adb shell dumpsys package $P | grep versionCode=99 || bad hand
+tap 按這裡; sleep 10; shot 29-ask2; tap 'U(?i:pdate)"'; sleep 25; shot 30-hand; adb shell dumpsys package $P | grep versionCode=99 || bad hand
 adb shell settings put global lyric_ask 0; adb install -r -d app/build/outputs/apk/debug/app-debug.apk; adb shell input keyevent HOME; sleep 2
 play $T --ei ms 0; sleep 8; adb shell dumpsys package $P | grep versionCode=5
 play $T --ei ms 9000 --ez pause true; sleep 25; shot 20-auto; adb shell dumpsys package $P | grep versionCode=99
