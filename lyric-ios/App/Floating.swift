@@ -8,7 +8,7 @@ import UIKit
     var onClose: (() -> Void)?
     private var pip: AVPictureInPictureController?
     private var last: (String, String?, String?) = ("", nil, nil)
-    static let size = CGSize(width: 960, height: 340)
+    nonisolated static let size = CGSize(width: 960, height: 340)
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }

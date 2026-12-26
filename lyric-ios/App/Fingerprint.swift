@@ -10,7 +10,11 @@ enum FP {
     private static let win = (0..<n).map { 0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n)) }
     private static let co = (0..<n / 2).map { cos(2 * Double.pi * Double($0) / Double(n)) }
     private static let si = (0..<n / 2).map { sin(2 * Double.pi * Double($0) / Double(n)) }
-    private static let rev: [Int] = (0..<n).map { i in (0..<10).reduce(0) { r, b in (i >> b) & 1 == 1 ? r | (1 << (9 - b)) : r } }
+    private static let rev: [Int] = (0..<n).map { i -> Int in
+        var r = 0
+        for b in 0..<10 where (i >> b) & 1 == 1 { r |= 1 << (9 - b) }
+        return r
+    }
 
     static func peaks(_ x: [Float]) -> [Peak] {
         var rows: [[(Double, Int)]] = [], out: [Peak] = []
@@ -44,7 +48,9 @@ enum FP {
             for k in 0..<bands.count - 1 {
                 let m = rows[t][k].0
                 guard m > 1e-4 else { continue }
-                if (t - near..<t).allSatisfy({ rows[$0][k].0 < m }) && (t + 1...t + near).allSatisfy({ rows[$0][k].0 <= m }) { out.append(Peak(t: t, f: rows[t][k].1)) }
+                var top = true
+                for i in 1...near where top { if rows[t - i][k].0 >= m || rows[t + i][k].0 > m { top = false } }
+                if top { out.append(Peak(t: t, f: rows[t][k].1)) }
             }
         }
         return out
@@ -53,7 +59,12 @@ enum FP {
     static func unpack(_ s: String) -> [Peak] {
         guard let d = Data(base64Encoded: s) else { return [] }
         let b = [UInt8](d)
-        return stride(from: 0, to: b.count - 3, by: 4).map { Peak(t: Int(b[$0]) | Int(b[$0 + 1]) << 8, f: Int(b[$0 + 2]) | Int(b[$0 + 3]) << 8) }
+        var out: [Peak] = []
+        for i in stride(from: 0, to: b.count - 3, by: 4) {
+            let t = Int(b[i]) + Int(b[i + 1]) * 256, f = Int(b[i + 2]) + Int(b[i + 3]) * 256
+            out.append(Peak(t: t, f: f))
+        }
+        return out
     }
 
     static func hashes(_ p: [Peak], _ f: (UInt32, Int) -> Void) {
@@ -79,11 +90,16 @@ enum FP {
         func find(_ p: [Peak]) -> Hit? {
             var n: [Int: [Int: Int]] = [:]
             FP.hashes(p) { h, t in for (k, s) in map[h] ?? [] { n[k, default: [:]][s - t, default: 0] += 1 } }
-            let r = n.map { k, m -> (Int, Int, Int) in
+            var r: [(Int, Int, Int)] = []
+            for (k, m) in n {
                 var s = 0, o = 0
-                for (d, v) in m { let w = m[d + 1] ?? 0; if v + w > s || (v + w == s && d < o) { s = v + w; o = v >= w ? d : d + 1 } }
-                return (k, s, o)
-            }.sorted { $0.1 > $1.1 }
+                for (d, v) in m {
+                    let w: Int = m[d + 1] ?? 0
+                    if v + w > s { s = v + w; o = v >= w ? d : d + 1 }
+                }
+                r.append((k, s, o))
+            }
+            r.sort { $0.1 > $1.1 }
             guard let b = r.first else { return nil }
             return Hit(id: ids[b.0], at: Double(b.2 * FP.hop) / FP.rate, score: b.1, next: r.count > 1 ? r[1].1 : 0)
         }

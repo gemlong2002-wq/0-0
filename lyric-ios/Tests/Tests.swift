@@ -5,7 +5,12 @@ final class Tests: XCTestCase {
     struct Clip: Codable { let id: String; let at: Double; let pcm: String; let peaks: String }
     struct Fix: Codable { let songs: [String: String]; let clips: [Clip] }
     lazy var fix: Fix = try! JSONDecoder().decode(Fix.self, from: Data(contentsOf: Bundle(for: Tests.self).url(forResource: "fixture", withExtension: "json")!))
-    func pcm(_ c: Clip) -> [Float] { let b = [UInt8](Data(base64Encoded: c.pcm)!); return stride(from: 0, to: b.count, by: 2).map { Float(Int16(bitPattern: UInt16(b[$0]) | UInt16(b[$0 + 1]) << 8)) / 32768 } }
+    func pcm(_ c: Clip) -> [Float] {
+        let b = [UInt8](Data(base64Encoded: c.pcm)!)
+        var out: [Float] = []
+        for i in stride(from: 0, to: b.count, by: 2) { let u = UInt16(b[i]) + UInt16(b[i + 1]) * 256; out.append(Float(Int16(bitPattern: u)) / 32768) }
+        return out
+    }
 
     func testSamePeaksAsMac() {
         for c in fix.clips { XCTAssertEqual(FP.peaks(pcm(c)), FP.unpack(c.peaks)) }

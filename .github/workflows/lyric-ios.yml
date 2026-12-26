@@ -13,7 +13,7 @@ jobs:
       - name: build for iPhone
         run: |
           set -o pipefail
-          xcodebuild -project MyLyrics.xcodeproj -scheme MyLyrics -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error|warning: unused|BUILD" 
+          xcodebuild -project MyLyrics.xcodeproj -scheme MyLyrics -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
           mkdir -p out/Payload && cp -R dd/Build/Products/Release-iphoneos/MyLyrics.app out/Payload/ && cd out && zip -qry MyLyrics.ipa Payload && rm -r Payload
       - name: test on simulator
         run: |
