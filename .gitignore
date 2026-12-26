@@ -7,3 +7,4 @@ lyric-android/**/build
 lyric-android/.gradle
 lyric-android/**/assets/config.json
 *.keystore
+lyric-android/out*

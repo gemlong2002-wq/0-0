@@ -10,6 +10,10 @@ public class LrcTest {
         assertEquals(4, l.size()); assertEquals(1500, l.get(0).ms); assertNull(l.get(0).zh); assertEquals("第二句", l.get(1).zh); assertNull(l.get(2).zh);
         assertEquals(-1, Lrc.at(l, 1499)); assertEquals(0, Lrc.at(l, 1500)); assertEquals(1, Lrc.at(l, 60000)); assertEquals(3, Lrc.at(l, 999999));
     }
+    @Test public void sweep() {
+        List<Lrc.Line> l = Lrc.parse("[00:01.00]Hi\n[00:20.00]One two three four five\n[00:21.00]End");
+        assertEquals(2200, Lrc.end(l, 0)); assertEquals(20900, Lrc.end(l, 1)); assertTrue(Lrc.end(l, 2) > 21000);
+    }
     @Test public void match() {
         assertEquals(3, Lrc.score("One-Side Safe", "Heaven Hazy", "One‐Side  Safe", "HEAVEN HAZY"));
         assertEquals(2, Lrc.score("A", "Heaven Hazy, Someone", "a", "Heaven Hazy"));

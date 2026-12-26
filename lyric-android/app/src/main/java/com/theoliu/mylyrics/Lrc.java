@@ -26,6 +26,11 @@ final class Lrc {
         return out;
     }
     static int at(List<Line> l, long ms) { int n = -1; while (n + 1 < l.size() && l.get(n + 1).ms <= ms) n++; return n; }
+    /** 這一句大概唱到什麼時候：不超過下一句，也不讓短句拖太久 */
+    static long end(List<Line> l, int n) {
+        Line a = l.get(n); long need = Math.max(1200, a.text.codePoints().map(c -> c > 0x2e7f ? 330 : 95).sum() + 500L);
+        return a.ms + (n + 1 < l.size() ? Math.min(need, Math.max(300, l.get(n + 1).ms - a.ms - 100)) : need);
+    }
     static String norm(String s) { return s == null ? "" : Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
     // 歌名要一樣；兩邊都有歌手時也要對得上，免得同名歌拿錯詞
     static int score(String title, String artist, String t, String a) {
