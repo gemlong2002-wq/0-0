@@ -57,7 +57,10 @@ final class Store {
         File t = new File(file.getPath() + ".new"); Files.write(t.toPath(), b); if (!t.renameTo(file)) throw new IOException();
     }
     private JSONObject ask(long since) throws Exception {
-        JSONObject cfg = new JSONObject(read(c.getAssets().open("config.json")));
+        // 第一次安裝的檔案才帶設定，之後線上更新的不帶；記在手機裡就一直能用
+        File keep = new File(c.getFilesDir(), "config.json");
+        try (InputStream i = c.getAssets().open("config.json")) { Files.write(keep.toPath(), read(i).getBytes(StandardCharsets.UTF_8)); } catch (FileNotFoundException e) { /* 用手機裡記著的 */ }
+        JSONObject cfg = new JSONObject(read(new FileInputStream(keep)));
         HttpURLConnection h = (HttpURLConnection) new URL(cfg.getString("url")).openConnection();
         try {
             h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setDoOutput(true); h.setRequestProperty("Content-Type", "text/plain;charset=utf-8");
@@ -66,5 +69,5 @@ final class Store {
             return new JSONObject(read(h.getInputStream()));
         } finally { h.disconnect(); }
     }
-    private static String read(InputStream i) throws IOException { try (i) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n); return o.toString("UTF-8"); } }
+    static String read(InputStream i) throws IOException { try (i) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n); return o.toString("UTF-8"); } }
 }
