@@ -31,6 +31,7 @@ final class Panel {
         strip = new Strip(c, pos, twice -> { if (twice) swap(); else open(true); }); play = row(); play.setPadding(0, dp(6), 0, 0); round("上一首", "prev"); go = round("暫停", "play"); round("下一首", "next");
         keys = row(); small("字小", v -> size(-2)); small("字大", v -> size(2)); cn = small("", v -> { set.edit().putBoolean("zh", !zhOn()).apply(); draw(); }); look = small("", v -> { swap(); }); small("隱藏", v -> { hide(); host.key("hide"); });
         at.setTitle("我的歌詞"); touch(); size(0);
+        box.addOnLayoutChangeListener((v, a, b, d, e, f, g, i, j) -> { if (e - b != j - g) h.post(this::keep); });
     }
     private int dp(float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
     private LinearLayout row() { LinearLayout l = new LinearLayout(c); l.setGravity(Gravity.CENTER); box.addView(l, new LinearLayout.LayoutParams(-1, -2)); return l; }
@@ -58,8 +59,9 @@ final class Panel {
         at.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
         if (i) { at.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; at.x = 0; at.y = dp(8); }
         else { at.gravity = Gravity.TOP | Gravity.START; at.x = Math.round(set.getFloat("x" + kind(), .5f) * (m.widthPixels - at.width)); at.y = Math.round(set.getFloat("y" + kind(), .62f) * m.heightPixels); }
-        box.setBackground(bg); box.setElevation(dp(8)); if (on) wm.updateViewLayout(box, at);
+        box.setBackground(bg); box.setElevation(dp(8)); if (on) { wm.updateViewLayout(box, at); h.post(this::keep); }
     }
+    private void keep() { if (!on || island()) return; int y = clamp(at.y, scr().heightPixels - box.getHeight() - dp(8)); if (y != at.y) { at.y = y; wm.updateViewLayout(box, at); } } // 長句變高時別掉出螢幕
     static int mix(int c, float k) { return 0xff000000 | (int) (12 + (Color.red(c) - 12) * k) << 16 | (int) (13 + (Color.green(c) - 13) * k) << 8 | (int) (18 + (Color.blue(c) - 18) * k); }
     private final Runnable tap = () -> open(!open);
     private void touch() {

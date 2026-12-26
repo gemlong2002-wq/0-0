@@ -20,7 +20,7 @@ public class Main extends Activity {
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setPadding(dp(24), dp(32), dp(24), dp(24)); v.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setPadding(dp(24), dp(60), dp(24), dp(24)); v.setGravity(Gravity.CENTER_HORIZONTAL);
         text(v, "我的歌詞", 30, 0xffffd95a); head = text(v, "", 21, Color.WHITE); info = text(v, "", 15, 0x99ffffff);
         go = key(v, 0xffffd95a, 0xff17181d); stuck = key(v, 0x14ffffff, Color.WHITE); stuck.setText("開關是灰色的？按這裡");
         stuck.setOnClickListener(x -> { Toast.makeText(this, "按右上角 ⋮，選「允許受限制的設定」，再回來", Toast.LENGTH_LONG).show(); open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); });

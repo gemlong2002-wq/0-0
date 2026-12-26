@@ -33,7 +33,7 @@ adb shell run-as $P sh -c "'cat shared_prefs/set.xml'" || true
 adb shell am start -n $P/.Main; sleep 2; shot 9-main; play $T --ei ms 29500; sleep 2; shot 10-cover-long
 adb shell cmd statusbar add-tile $P/.Tile; sleep 1; play $T --ei ms 29500; adb shell cmd statusbar click-tile $P/.Tile; sleep 2; shot 11-card
 adb shell input tap 624 1500; sleep 1; if see | grep -q 移動視窗; then exit 1; fi; shot 12-card-closed
-inner; play $T --ei ms 0; sleep 3; shot 13-inner; play $T --ei ms 29500; sleep 2; shot 14-inner-long; adb shell cmd statusbar click-tile $P/.Tile; sleep 2; shot 15-inner-card; tap 移動視窗; sleep 2; shot 15b-inner-window; adb shell "cmd input tap 960 940; cmd input tap 960 940"; sleep 2; if adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}"; then bad inner-back; fi
+inner; play $T --ei ms 0; sleep 3; shot 13-inner; play $T --ei ms 29500; sleep 2; shot 14-inner-long; adb shell cmd statusbar click-tile $P/.Tile; sleep 2; shot 15-inner-card; tap 移動視窗; sleep 2; shot 15b-inner-window; adb shell "cmd input tap 960 1120; cmd input tap 960 1120"; sleep 2; if adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}"; then bad inner-back; fi
 tall; play $T --ei ms 5500; sleep 2; shot 16-tall
 cover; play --es t "'Other Song'" --es a Me; sleep 2; shot 17-none; sleep 5; shot 18-none-later
 # 鎖定畫面
