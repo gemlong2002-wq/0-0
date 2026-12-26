@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <queries><package android:name="com.google.android.apps.youtube.music" /></queries>
+    <application android:label="我的歌詞" android:icon="@mipmap/icon" android:allowBackup="false" android:theme="@style/App">
+        <activity android:name=".Main" android:exported="true" android:launchMode="singleTask">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <!-- 系統只在使用者允許「通知存取權」後才會連上；用來讀播放中的歌名與秒數，不讀通知內容 -->
+        <service android:name=".Listen" android:exported="true" android:label="我的歌詞" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+        </service>
+    </application>
+</manifest>

@@ -3,3 +3,7 @@ lyric-extension/cloud.json
 lyric-ios/MyLyrics.xcodeproj
 lyric-ios/Info.plist
 lyric-ios/App/config.json
+lyric-android/**/build
+lyric-android/.gradle
+lyric-android/**/assets/config.json
+*.keystore
