@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聽歌寫詞（手機）
 // @description  在 iPhone 的 Safari 播 YouTube Music 時，顯示 Mac 寫好的動態歌詞
-// @version      1.0
+// @version      1.1
 // @match        https://music.youtube.com/*
 // @run-at       document-end
 // @grant        GM.xmlHttpRequest
@@ -78,7 +78,14 @@
   let title = '', id = null, lines = [], rows = [], now = -2, touched = 0, sig = '';
   const small = () => !!set.small || !onPlayer();
   const onPlayer = () => location.pathname === '/watch';
+  function place() { // 小條不要擋到網站的選單：首頁放在播放列上方，播放頁放在返回鍵下方
+    if (!small()) { box.style.top = box.style.bottom = ''; return; }
+    if (onPlayer()) { box.style.top = '56px'; box.style.bottom = ''; return; }
+    const tops = ['ytmusic-miniplayer', 'ytmusic-player-bar'].map(q => document.querySelector(q)?.getBoundingClientRect()).filter(b => b && b.height > 30 && b.height < 160 && b.top > innerHeight / 2).map(b => b.top);
+    box.style.top = 'auto'; box.style.bottom = `${tops.length ? Math.round(innerHeight - Math.min(...tops)) : 72}px`;
+  }
   function heading() {
+    place();
     const s = small(), line = s && rows.length && now >= 0 ? lines[now] : null;
     box.classList.toggle('small', s); name.classList.toggle('sing', !!line);
     name.textContent = line ? line.text + (line.zh && set.zh !== false ? `\n${line.zh}` : '') : rows.length ? title : `${title}（無歌詞）`;
@@ -155,13 +162,15 @@
       list.scrollTo({ top: r.offsetTop - list.offsetTop - list.clientHeight / 2 + r.offsetHeight / 2, behavior: 'smooth' });
     }
   }
-  // 切到別的 App 或鎖屏時 iPhone 會把影片暫停；剛切走那一下幫忙接著播，之後使用者自己按暫停就不干預
-  let was = false;
-  setInterval(() => { const v = video(); if (v && !document.hidden) was = !v.paused; }, 250);
+  // 切到別的 App 或鎖屏時 iPhone 會把影片暫停；剛離開的幾秒內幫忙接著播，之後使用者自己按暫停就不干預
+  let lastOn = 0, hidAt = 0, was = false;
+  const resume = () => { const v = video(); if (document.hidden && was && v?.paused && Date.now() - hidAt < 6000) v.play().catch(() => {}); };
+  setInterval(() => { const v = video(); if (v && !v.paused && !document.hidden) lastOn = Date.now(); }, 200);
+  document.addEventListener('pause', e => { if (e.target === video()) { resume(); setTimeout(resume, 50); } }, true); // iOS 可能先暫停才通知離開
   document.addEventListener('visibilitychange', () => {
-    const v = video();
-    if (!document.hidden) return pull();
-    if (was && v) for (const ms of [0, 300, 1000]) setTimeout(() => { if (document.hidden && v.paused) v.play().catch(() => {}); }, ms);
+    if (!document.hidden) { hidAt = 0; return pull(); }
+    hidAt = Date.now(); was = Date.now() - lastOn < 1500;
+    for (const ms of [0, 100, 300, 700, 1500, 3000, 5000]) setTimeout(resume, ms);
   });
 
   idb('readonly', s => s.get('db')).then(d => { if (d?.songs) { db = d; sig = null; find(); } }).catch(() => {}).finally(pull);
