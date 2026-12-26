@@ -55,7 +55,7 @@ enum LRC {
         busy = true; defer { busy = false }
         var r = URLRequest(url: url, timeoutInterval: 30)
         r.httpMethod = "POST"; r.setValue("text/plain;charset=utf-8", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try? JSONSerialization.data(withJSONObject: ["k": c.key, "op": "list", "since": db.at])
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["k": c.key, "op": "list", "since": db.at, "fp": true])
         do {
             let (data, _) = try await URLSession.shared.data(for: r)
             let p = try JSONDecoder().decode(Reply.self, from: data)
