@@ -28,8 +28,8 @@ final class Panel {
         head = row(); art = new ImageView(c); art.setScaleType(ImageView.ScaleType.CENTER_CROP); GradientDrawable r = new GradientDrawable(); r.setCornerRadius(dp(10)); r.setColor(0xff333a66); art.setBackground(r); art.setClipToOutline(true);
         head.addView(art, new LinearLayout.LayoutParams(dp(46), dp(46))); song = new TextView(c); song.setTextColor(0xb0ffffff); song.setTextSize(14); song.setMaxLines(2); song.setEllipsize(TextUtils.TruncateAt.END); song.setPadding(dp(12), 0, 0, 0); head.addView(song, new LinearLayout.LayoutParams(0, -2, 1)); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(0, 0, 0, dp(8));
         around[0] = side(); around[1] = side(); now = new Sung(c); box.addView(now); zh = new TextView(c); zh.setTextColor(0xe0ffffff); box.addView(zh); around[2] = side(); around[3] = side();
-        strip = new Strip(c, pos); play = row(); play.setPadding(0, dp(6), 0, 0); round("上一首", "prev"); go = round("暫停", "play"); round("下一首", "next");
-        keys = row(); small("字小", v -> size(-2)); small("字大", v -> size(2)); cn = small("", v -> { set.edit().putBoolean("zh", !zhOn()).apply(); draw(); }); look = small("", v -> { set.edit().putString("look", island() ? "box" : "island").apply(); again(); }); small("隱藏", v -> { hide(); host.key("hide"); });
+        strip = new Strip(c, pos, twice -> { if (twice) swap(); else open(true); }); play = row(); play.setPadding(0, dp(6), 0, 0); round("上一首", "prev"); go = round("暫停", "play"); round("下一首", "next");
+        keys = row(); small("字小", v -> size(-2)); small("字大", v -> size(2)); cn = small("", v -> { set.edit().putBoolean("zh", !zhOn()).apply(); draw(); }); look = small("", v -> { swap(); }); small("隱藏", v -> { hide(); host.key("hide"); });
         at.setTitle("我的歌詞"); touch(); size(0);
     }
     private int dp(float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
@@ -61,6 +61,7 @@ final class Panel {
         box.setBackground(bg); box.setElevation(dp(8)); if (on) wm.updateViewLayout(box, at);
     }
     private static int mix(int c, float k) { return 0xff000000 | (int) (12 + (Color.red(c) - 12) * k) << 16 | (int) (13 + (Color.green(c) - 13) * k) << 8 | (int) (18 + (Color.blue(c) - 18) * k); }
+    private final Runnable tap = () -> open(!open);
     private void touch() {
         int slop = ViewConfiguration.get(c).getScaledTouchSlop();
         box.setOnTouchListener(new View.OnTouchListener() {
@@ -74,7 +75,7 @@ final class Panel {
                         if (!moved && Math.hypot(dx, dy) < slop) return true; moved = true; if (island()) return true;
                         at.x = clamp(ox + (int) dx, m.widthPixels - at.width); at.y = clamp(oy + (int) dy, m.heightPixels - box.getHeight()); wm.updateViewLayout(box, at); return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) { v.performClick(); open(!open); }
+                        if (!moved) { v.performClick(); if (h.hasCallbacks(tap)) { h.removeCallbacks(tap); swap(); } else h.postDelayed(tap, 280); }
                         else if (island()) { if (dy < -slop) open(false); else if (dy > slop) open(true); }
                         else set.edit().putFloat("x" + kind(), at.x / (float) Math.max(1, m.widthPixels - at.width)).putFloat("y" + kind(), at.y / (float) m.heightPixels).apply();
                         return true;
@@ -104,9 +105,11 @@ final class Panel {
         put(zh, l == null ? lines == null ? "無歌詞" : null : zhOn() ? l.zh : null);
         put(around[0], open ? row(n - 2) : null); put(around[1], open ? row(n - 1) : null); put(around[2], row(n + 1)); put(around[3], open ? row(n + 2) : null);
         for (View v : new View[]{head, play, keys}) v.setVisibility(open ? View.VISIBLE : View.GONE);
-        cn.setText(zhOn() ? "中文開" : "中文關"); look.setText(i ? "浮動框" : "靈動島");
+        cn.setText(zhOn() ? "中文開" : "中文關"); look.setText(i ? "移動視窗" : "靈動島");
         if (!on) { place(); wm.addView(box, at); on = true; }
     }
+    /** 靈動島 ⇄ 可以拖著走的視窗 */
+    private void swap() { set.edit().putString("look", island() ? "box" : "island").apply(); open = false; h.removeCallbacks(fold); draw(); if (on) place(); }
     void again() { size(0); if (!gone) { draw(); place(); } }
-    void hide() { gone = true; h.removeCallbacks(quiet); strip.hide(); if (on) { wm.removeView(box); on = false; } open = false; h.removeCallbacks(fold); }
+    void hide() { gone = true; h.removeCallbacks(quiet); strip.hide(); if (on) { wm.removeView(box); on = false; } open = false; h.removeCallbacks(tap); h.removeCallbacks(fold); }
 }

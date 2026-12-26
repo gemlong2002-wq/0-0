@@ -27,11 +27,10 @@ public class Main extends Activity {
         up = key(v, 0x14ffffff, Color.WHITE); up.setTextSize(15);
         up.setOnClickListener(x -> { Intent i = Update.ask; if (!Update.allowed(this)) open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); else if (i != null) { Update.ask = null; startActivity(i); } else Update.run(this, y -> draw()); });
         opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); v.addView(opts, new LinearLayout.LayoutParams(-1, -2)); SharedPreferences p = getSharedPreferences("set", 0);
-        opt(() -> "樣子：" + (p.getString("look", "island").equals("island") ? "靈動島（在最上面那一條）" : "浮動框（可以拖）"), () -> p.edit().putString("look", p.getString("look", "island").equals("island") ? "box" : "island").apply());
+        opt(() -> "樣子：" + (p.getString("look", "island").equals("island") ? "靈動島" : "移動視窗"), () -> p.edit().putString("look", p.getString("look", "island").equals("island") ? "box" : "island").apply());
         opt(() -> "中文翻譯：" + (p.getBoolean("zh", true) ? "開" : "關"), () -> p.edit().putBoolean("zh", !p.getBoolean("zh", true)).apply());
-        opt(() -> "外螢幕也放中文：" + (p.getBoolean("two", false) ? "開（會多佔一行）" : "關"), () -> p.edit().putBoolean("two", !p.getBoolean("two", false)).apply());
+        opt(() -> "中文太長放不下時：" + (p.getBoolean("two", false) ? "換到第二行" : "不顯示"), () -> p.edit().putBoolean("two", !p.getBoolean("two", false)).apply());
         opt(() -> "字的大小：" + new String[]{"標準", "大", "特大"}[p.getInt("big", 0)], () -> p.edit().putInt("big", (p.getInt("big", 0) + 1) % 3).apply());
-        opt(() -> "靈動島寬度：" + (p.getInt("wide", 0) == 0 ? "標準" : p.getInt("wide", 0) > 0 ? "寬" : "窄"), () -> { int w = p.getInt("wide", 0); p.edit().putInt("wide", w == 0 ? 24 : w > 0 ? -24 : 0).apply(); });
         if (Build.VERSION.SDK_INT >= 33) opt(() -> "在下拉選單放「歌詞」按鈕", () -> getSystemService(android.app.StatusBarManager.class).requestAddTileService(new ComponentName(this, Tile.class), "歌詞", android.graphics.drawable.Icon.createWithResource(this, R.drawable.lines), Runnable::run, r -> { }));
         say = key(v, 0x14ffffff, Color.WHITE); say.setText("有問題，傳給 Claude"); say.setOnClickListener(x -> report());
         ScrollView s = new ScrollView(this); s.setFitsSystemWindows(true); s.setBackgroundColor(0xff0d0e13); s.addView(v); setContentView(s);
@@ -71,7 +70,7 @@ public class Main extends Activity {
             head.setText("第 2 步，共 2 步\n讓歌詞可以浮在 YouTube Music 上面"); go.setText("去打開");
             go.setOnClickListener(v -> open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         } else {
-            head.setText(l == null ? "正在連上播放器…" : l.title.isEmpty() ? "都好了！去 YouTube Music 放歌，歌詞會自己出現" : "正在播：" + l.title + "\n" + l.state); go.setText("打開 YouTube Music");
+            head.setText(l == null ? "正在連上播放器…" : l.title.isEmpty() ? "都好了！去 YouTube Music 放歌，歌詞會自己出現\n點兩下歌詞：靈動島和移動視窗互換" : "正在播：" + l.title + "\n" + l.state); go.setText("打開 YouTube Music");
             go.setOnClickListener(v -> { Intent i = getPackageManager().getLaunchIntentForPackage(Listen.YTM); if (i != null) startActivity(i); else Toast.makeText(this, "這台手機沒有 YouTube Music", Toast.LENGTH_LONG).show(); });
         }
     }
