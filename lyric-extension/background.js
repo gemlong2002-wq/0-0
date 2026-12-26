@@ -35,6 +35,13 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
       opening ??= (async () => { if (!(await chrome.offscreen.hasDocument())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: '在本機辨識歌詞' }); })();
       try { await opening; reply({ ok: true }); } catch (e) { reply({ ok: false, message: String(e) }); }
       opening = null;
+    } else if (m.type === 'cloud') { // 手機用的副本；cloud.json 只放在這台 Mac，不進 repo
+      try {
+        const c = JSON.parse(await read('cloud.json') || 'null');
+        if (!c) return reply({ off: true });
+        const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ k: c.key, op: 'put', items: m.items }) });
+        reply(await r.json());
+      } catch (e) { reply({ error: String(e) }); }
     } else if (m.type === 'lrc') {
 // 先找「歌名 - 歌手」，再找「歌名」；用哪一個由面板決定
       const names = [m.artist && `${m.title} - ${m.artist}`, m.title].filter(Boolean).map(fileName).filter(Boolean);
