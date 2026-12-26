@@ -333,13 +333,20 @@
         const live = new Set(Object.entries({ ...sent, ...mark }).filter(([n]) => seen.has(n)).map(([, s]) => s.id));
         const gone = seen.size && items.length < 40 ? Object.keys(sent).filter(n => !seen.has(n)) : [];
         for (const n of gone) if (!live.has(sent[n].id)) items.push({ id: sent[n].id, title: '', del: true });
-        if (!items.length) return;
+        const fps = Object.entries(await chrome.storage.local.get()).filter(([k, v]) => k.startsWith('fp:') && !v.sent && live.has(k.slice(3))).slice(0, 20);
+        if (!items.length) { // 歌詞都傳完了，再補指紋
+          if (!fps.length) return;
+          const r = await chrome.runtime.sendMessage({ type: 'cloud', op: 'fp', items: fps.map(([k, v]) => ({ id: k.slice(3), fp: v.fp })) });
+          if (r?.off) { upload.off = true; return; }
+          for (const [k, v] of fps) if (r?.have?.includes(k.slice(3))) await chrome.storage.local.set({ [k]: { ...v, sent: true } });
+          return;
+        }
         const r = await chrome.runtime.sendMessage({ type: 'cloud', items });
         if (r?.off) { upload.off = true; return; }
         if (!r?.ok) return console.warn('傳到手機副本失敗', r?.error);
         for (const n of gone) delete sent[n];
         await chrome.storage.local.set({ sent: { ...sent, ...mark } });
-        if (mark && Object.keys(mark).length >= 40) setTimeout(upload, 1000);
+        if (fps.length || Object.keys(mark).length >= 40) setTimeout(upload, 1000);
       });
     } catch (e) { console.warn('傳到手機副本失敗', e); }
     upload.busy = false;
@@ -422,6 +429,35 @@
     const m = { cmd: 'audio', rate, t, b64 };
     rec.job ? post({ ...m, job: rec.job }) : rec.hold.push(m);
   }
+  /* ---------- 聲音指紋：給 iPhone App 認歌用 ---------- */
+  // 每首聽過一次就好；從哪裡開始聽都可以，聽滿七成才留。只存特徵點，不存聲音
+  let have = null, mark = null; // have：已經有指紋的歌
+  const needFp = () => !!have && !upload.off && !!id && !have.has(id);
+  function sense(rate, pcm, t) { // t：這一塊結尾的歌曲秒數
+    const from = t - pcm.length / rate;
+    if (mark && (mark.rate !== rate || from < mark.t - 0.6)) { const m = mark; mark = null; keepFp(m); } // 往回跳＝換歌或重播
+    mark ??= { rate, id: null, dur: 0, heard: 0, out: [], since: from, t: from };
+    if (!mark.p || from > mark.t + 0.6) { mark.d = new LyricFP.Down(rate); mark.p = new LyricFP.Peaks(); mark.base = Math.round(from * LyricFP.SR / LyricFP.HOP); } // 往前跳就換一段接著收
+    mark.t = t;
+    // 開頭幾秒歌名和編號可能還是上一首的，穩定後才認
+    if (t - mark.since > 4) {
+      if (!mark.id) { if (!needFp()) return; mark.id = id; } else if (mark.id !== id) { const m = mark; mark = null; return keepFp(m); }
+      mark.dur = length() || mark.dur;
+    }
+    const n = mark.p.out.length;
+    mark.p.push(mark.d.push(Float32Array.from(pcm, x => x / 32768)));
+    for (const [k, f] of mark.p.out.slice(n)) mark.out.push([k + mark.base, f]);
+    mark.heard += pcm.length / rate;
+    if (mark.dur && t > mark.dur - 3) { const m = mark; mark = null; keepFp(m); }
+  }
+  async function keepFp(m) {
+    if (!m.id || !m.dur || m.heard < m.dur * 0.7 || m.dur > 900 || have.has(m.id)) return;
+    have.add(m.id);
+    const a = m.out.filter(([k]) => k >= 0 && k < 65536).sort((x, y) => x[0] - y[0]);
+    await chrome.storage.local.set({ [`fp:${m.id}`]: { fp: LyricFP.pack(a.slice(0, 9000)), sent: false } });
+    upload();
+  }
+
   async function decide() { // 歌名和編號穩定、確定沒有歌詞，才開始寫；之前的聲音先留著，不會漏前奏
     const r = rec;
     if (!r) return;
@@ -471,7 +507,7 @@
         if (v.paused || document.querySelector('#movie_player.ad-showing')) continue;
         for (let i = 0; i < len; i++) {
           buf[n++] = Math.max(-1, Math.min(1, mix[i])) * 32767;
-          if (n === buf.length) { const t = clock(); if (t != null) feed(rate, buf.slice(), t); n = 0; }
+          if (n === buf.length) { const t = clock(); if (t != null) { if (want()) feed(rate, buf.slice(), t); if (have) sense(rate, buf, t); } n = 0; }
         }
       }
     } catch { /* 音軌斷掉，下面會重接 */ }
@@ -479,11 +515,11 @@
   }
   function watch() { // 換歌時音軌可能悄悄斷掉，播放中 1 秒沒資料就重接
     const v = video();
-    if (!want()) { if (pumpOf?.rd) { pumpOf.rd.cancel().catch(() => {}); pumpOf = null; } return; }
+    if (!want() && !needFp()) { if (pumpOf?.rd) { pumpOf.rd.cancel().catch(() => {}); pumpOf = null; } return; }
     if (!v || v.paused) { if (rec?.job && rec.dur && rec.t >= rec.dur - 2) close(); return; }
     if (pumpOf === 'blocked') return;
     if (!pumpOf || pumpOf.v !== v || Date.now() - lastData > 1000) { pumpOf?.rd?.cancel().catch(() => {}); pumpOf = null; pump(v); }
-    decide();
+    if (want()) decide();
   }
 
   function tick() {
@@ -509,5 +545,6 @@
   shift = s.shift || {}; small = !!s.small; auto = s.auto !== false; zh = !!s.zh;
   try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
   granted = await allowed(); backup();
+  have = new Set(Object.keys(await chrome.storage.local.get()).filter(k => k.startsWith('fp:')).map(k => k.slice(3)));
   layout(); setInterval(tick, 150); setInterval(look, 5000); setInterval(watch, 300); setInterval(upload, 60000);
 })();

@@ -10,3 +10,4 @@
 - 歌詞內容不得放進 repo。
 - 自動寫的歌詞先存 chrome.storage，再由 music.js 用資料夾授權寫進「歌詞」；檔頭 [yt:影片編號]、[ar:歌手] 用來分辨同名歌，已存在的檔案不自動覆寫，只有使用者調整、翻譯、重寫時（over）才蓋過。同一時間戳的第二句中文是翻譯。
 - `../lyric-phone/`：手機版。Code.gs 綁在 Boss Google 帳號的私人試算表（只放雜湊），lyric.user.js 用 iPhone 的 Userscripts 跑。網址和通關碼只放在 Mac 的 `lyric-extension/cloud.json` 與 iCloud 雲碟 `Userscripts/lyric.user.js`，不得進 repo。正本是 OneDrive「歌詞」，手機只讀。iPhone 上切出 Safari 或鎖屏時，網頁影片會被系統暫停（2026-12-26 實機確認，play() 與動態島播放鍵都無效），回來會自動續播。更新手機腳本：改 iCloud 那份，手機重新整理網頁即可。
+- `../lyric-ios/`：iPhone 專屬 App「我的歌詞」。Mac 助手（fp.js）播歌時留聲音指紋存進副本，App 用麥克風比對出歌名與秒數，以子母畫面浮在 YouTube Music 上。`fp.js` 與 `Fingerprint.swift` 是同一套算法，要一起改；`Tests/fixture.json` 是合成音樂。編譯靠 `.github/workflows/lyric-ios.yml`，成品在分支 claude/ios-build；網址與通關碼（config.json）取回後才放進安裝檔，不得進 repo。

@@ -39,7 +39,7 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
       try {
         const c = JSON.parse(await read('cloud.json') || 'null');
         if (!c) return reply({ off: true });
-        const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ k: c.key, op: 'put', items: m.items }) });
+        const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ k: c.key, op: m.op || 'put', items: m.items }) });
         reply(await r.json());
       } catch (e) { reply({ error: String(e) }); }
     } else if (m.type === 'lrc') {
