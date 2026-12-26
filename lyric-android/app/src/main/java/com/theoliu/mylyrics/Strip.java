@@ -22,18 +22,20 @@ final class Strip extends View {
     private final TextPaint ink = new TextPaint(Paint.ANTI_ALIAS_FLAG), sub = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean on, moving, bars = true; private String text = "", zh; private long from, to; private int accent = 0xffffd95a;
     private List<Fit.Page> pages; private float[] ends; private float room, show = 1, w, h, w0, h0, w1, h1; private String tail; private boolean row; private int shown = -1;
-    private ValueAnimator go; private final Runnable again = this::invalidate;
+    private ValueAnimator go; private final Runnable again = this::invalidate; private long last;
 
     Strip(Context c, LongSupplier pos, Act act) {
         super(c); this.pos = pos; wm = c.getSystemService(WindowManager.class); set = c.getSharedPreferences("set", 0); at.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; at.setTitle("我的歌詞島"); at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         ink.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); sub.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); sub.setColor(0xccffffff); fill.setColor(Color.BLACK);
         hand = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             public boolean onDown(MotionEvent e) { return true; }
-            public boolean onDoubleTap(MotionEvent e) { act.on(true); return true; }
             public void onLongPress(MotionEvent e) { act.on(false); }
             public boolean onFling(MotionEvent a, MotionEvent b, float x, float y) { if (y > Math.abs(x)) act.on(false); return true; }
         });
-        setOnTouchListener((v, e) -> hand.onTouchEvent(e));
+        setOnTouchListener((v, e) -> { // 兩下自己判斷：系統的限制（間隔 40～300 毫秒）太嚴，常常點了沒反應
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { long gap = e.getEventTime() - last; android.util.Log.i("lyric", "tap gap " + gap); last = e.getEventTime(); if (gap < 450) { last = 0; MotionEvent x = MotionEvent.obtain(e); x.setAction(MotionEvent.ACTION_CANCEL); hand.onTouchEvent(x); x.recycle(); post(() -> act.on(true)); return true; } }
+            return hand.onTouchEvent(e);
+        });
         setOnApplyWindowInsetsListener((v, i) -> { if (android.os.Build.VERSION.SDK_INT >= 30) { boolean b = i.isVisible(WindowInsets.Type.statusBars()); if (b != bars) { bars = b; animate().alpha(b ? 1 : 0).setDuration(200); post(this::place); } } return i; }); // 全螢幕看影片時讓開
     }
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }

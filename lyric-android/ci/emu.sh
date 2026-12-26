@@ -1,4 +1,5 @@
 set -ex
+BAD=; bad() { BAD="$BAD $1"; echo "BAD $1"; }
 P=com.theoliu.mylyrics; F=com.google.android.apps.youtube.music; mkdir -p out
 shot() { adb exec-out screencap -p > out/$1.png; }
 play() { adb shell am start -n $F/fake.Play "$@"; }
@@ -24,9 +25,9 @@ play $T --ei ms 0 --ez white true; sleep 3; shot 7-cover-white
 Y=139 # 黑色塊露在狀態列下面的部分
 adb shell input tap 624 $Y; sleep 1; if see | grep -q "tap 1"; then exit 1; fi
 adb shell input tap 60 $Y; sleep 1; see | grep -q "tap 1"; adb shell input tap 624 230; sleep 1; see | grep -q "tap 2"
-adb shell "cmd input tap 624 $Y; cmd input tap 624 $Y"; sleep 2; shot 7b-window; adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}"
+adb shell "cmd input tap 624 $Y; cmd input tap 624 $Y"; sleep 2; shot 7b-window; adb logcat -d -s lyric; adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}" || bad double-tap
 adb shell input swipe 624 1290 624 700 400; sleep 1; shot 7c-moved
-adb shell "cmd input tap 624 700; cmd input tap 624 700"; sleep 2; shot 7d-back; if adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}"; then exit 1; fi
+adb shell "cmd input tap 624 700; cmd input tap 624 700"; sleep 2; shot 7d-back; if adb shell dumpsys window windows | grep -q "Window{[^}]* 我的歌詞}"; then bad tap-back; fi
 play $T --ei ms 0 --ez full true; sleep 5; shot 8-full; adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell run-as $P sh -c "'cat shared_prefs/set.xml'" || true
 adb shell am start -n $P/.Main; sleep 2; shot 9-main; play $T --ei ms 29500; sleep 2; shot 10-cover-long
@@ -36,8 +37,8 @@ inner; play $T --ei ms 0; sleep 3; shot 13-inner; play $T --ei ms 29500; sleep 2
 tall; play $T --ei ms 5500; sleep 2; shot 16-tall
 cover; play --es t "'Other Song'" --es a Me; sleep 2; shot 17-none; sleep 5; shot 18-none-later
 # 鎖定畫面
-adb shell locksettings set-pin 1234; play $T --ei ms 0; sleep 2; adb shell input keyevent SLEEP; sleep 3; adb shell input keyevent WAKEUP; sleep 2; shot 23-lock; adb shell dumpsys activity activities | grep -E "ResumedActivity" ; adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "mylyrics/.Lock"
-adb shell input swipe 624 1500 624 700 200; sleep 3; shot 24-unlock; adb shell input text 1234; adb shell input keyevent ENTER; sleep 3; shot 25-unlocked; if adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "mylyrics/.Lock"; then exit 1; fi
+adb shell locksettings set-pin 1234; play $T --ei ms 0; sleep 2; adb shell input keyevent SLEEP; sleep 3; adb shell input keyevent WAKEUP; sleep 2; shot 23-lock; adb shell dumpsys activity activities | grep -E "ResumedActivity" ; adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "mylyrics/.Lock" || bad lock
+adb shell input swipe 624 1500 624 700 200; sleep 3; shot 24-unlock; adb shell input text 1234; adb shell input keyevent ENTER; sleep 3; shot 25-unlocked; if adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "mylyrics/.Lock"; then bad lock-end; fi
 adb shell locksettings clear --old 1234
 play $T --ei ms 5000; adb shell input keyevent HOME; sleep 3; shot 19-home
 adb shell dumpsys window windows | grep -A3 "我的歌詞" | head; adb shell dumpsys window windows | grep -q "我的歌詞"
@@ -49,4 +50,5 @@ play $T --ei ms 9000 --ez pause true; sleep 25; shot 20-auto; adb shell dumpsys 
 play $T --ei ms 0; sleep 6; shot 21-after-auto; adb shell dumpsys window windows | grep -q "我的歌詞島"
 adb shell am start -n $P/.Main; sleep 6; shot 22-after; see | tee out/after.xml | grep -q "手機裡有 1 首"; if grep -q 缺少設定檔 out/after.xml; then exit 1; fi; if grep -q "第 1 步" out/after.xml; then exit 1; fi
 adb logcat -d | grep -A15 "FATAL EXCEPTION" | tee out/crash.txt; [ ! -s out/crash.txt ]
+[ -z "$BAD" ]
 echo PASS > out/result.txt
