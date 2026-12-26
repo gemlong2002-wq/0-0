@@ -29,7 +29,8 @@ public class Main extends Activity {
         opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); v.addView(opts, new LinearLayout.LayoutParams(-1, -2)); SharedPreferences p = getSharedPreferences("set", 0);
         opt(() -> "樣子：" + (p.getString("look", "island").equals("island") ? "靈動島" : "移動視窗"), () -> p.edit().putString("look", p.getString("look", "island").equals("island") ? "box" : "island").apply());
         opt(() -> "中文翻譯：" + (p.getBoolean("zh", true) ? "開" : "關"), () -> p.edit().putBoolean("zh", !p.getBoolean("zh", true)).apply());
-        opt(() -> "中文太長放不下時：" + (p.getBoolean("two", false) ? "換到第二行" : "不顯示"), () -> p.edit().putBoolean("two", !p.getBoolean("two", false)).apply());
+        opt(() -> "中文太長放不下時：" + (p.getBoolean("two", true) ? "換到第二行" : "不顯示"), () -> p.edit().putBoolean("two", !p.getBoolean("two", true)).apply());
+        opt(() -> "鎖定畫面顯示歌詞：" + (p.getBoolean("lock", true) ? "開" : "關"), () -> p.edit().putBoolean("lock", !p.getBoolean("lock", true)).apply());
         opt(() -> "字的大小：" + new String[]{"標準", "大", "特大"}[p.getInt("big", 0)], () -> p.edit().putInt("big", (p.getInt("big", 0) + 1) % 3).apply());
         if (Build.VERSION.SDK_INT >= 33) opt(() -> "在下拉選單放「歌詞」按鈕", () -> getSystemService(android.app.StatusBarManager.class).requestAddTileService(new ComponentName(this, Tile.class), "歌詞", android.graphics.drawable.Icon.createWithResource(this, R.drawable.lines), Runnable::run, r -> { }));
         say = key(v, 0x14ffffff, Color.WHITE); say.setText("有問題，傳給 Claude"); say.setOnClickListener(x -> report());

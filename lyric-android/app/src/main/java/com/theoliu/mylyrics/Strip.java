@@ -16,7 +16,7 @@ import java.util.function.LongSupplier;
  */
 final class Strip extends View {
     interface Act { void on(boolean twice); } // true：點兩下；false：往下拉或長按
-    private static final float TALL = 30, HANG = 20, ROW = 21;
+    private static final float TALL = 29, HANG = 22, ROW = 21;
     private final WindowManager wm; private final SharedPreferences set; private final LongSupplier pos; private final GestureDetector hand;
     private final WindowManager.LayoutParams at = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
     private final TextPaint ink = new TextPaint(Paint.ANTI_ALIAS_FLAG), sub = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -49,7 +49,7 @@ final class Strip extends View {
     void place() {
         DisplayMetrics m = getResources().getDisplayMetrics(); int wide = m.widthPixels, bar = Skin.bar(getContext()); Rect k = Skin.lens(getContext()); boolean big = wide >= dp(600);
         float top = Math.max(dp(1), bar + dp(HANG - TALL)); if (k != null && Math.abs(k.centerX() - wide / 2) < wide * .1 && top < k.bottom + dp(3)) top = k.bottom + dp(3);
-        at.y = Math.round(top); room = wide / 2f - dp(big ? 150 : 8); if (k != null && top < k.bottom && k.centerX() > wide / 2) room = Math.min(room, k.left - dp(12) - wide / 2f);
+        at.y = Math.round(top); room = wide / 2f - dp(big ? 212 : 8); if (k != null && top < k.bottom && k.centerX() > wide / 2) room = Math.min(room, k.left - dp(12) - wide / 2f);
         at.flags = bars ? at.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : at.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (on) { wm.updateViewLayout(this, at); fit(false); }
     }
@@ -57,7 +57,7 @@ final class Strip extends View {
         float max = room * 2 - dp(28), base = 13.5f + set.getInt("big", 0), s = base; tail = null; row = false;
         if (zh != null) for (float t = base; t >= 11.5f; t -= .5f) { sizes(t); if (ink.measureText(text) + dp(14) + sub.measureText(zh) <= max) { tail = zh; s = t; break; } } // 原文、中文並排
         if (tail == null) for (s = base; ; s -= .5f) { sizes(s); if (ink.measureText(text) <= max) break; if (s <= 11.5f) { s = base; break; } }
-        sizes(s); pages = Fit.pages(text, max, 0, ink::measureText); row = tail == null && zh != null && set.getBoolean("two", false);
+        sizes(s); pages = Fit.pages(text, max, 0, ink::measureText); row = tail == null && zh != null && set.getBoolean("two", true);
         ends = new float[pages.size()]; float sum = 0; for (int i = 0; i < ends.length; i++) ends[i] = sum += ink.measureText(pages.get(i).left);
         aim(fresh);
     }

@@ -13,6 +13,7 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
             <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
         </service>
+        <activity android:name=".Lock" android:exported="false" android:showWhenLocked="true" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode" />
         <receiver android:name=".Update" android:exported="false" />
         <service android:name=".Tile" android:exported="true" android:label="歌詞" android:icon="@drawable/lines" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter></service>
     </application>
