@@ -13,6 +13,7 @@ P
 cover() { adb shell settings put global lyric_lens 603,31,645,73; adb shell wm size 1248x1972; adb shell wm density 420; sleep 4; }
 inner() { adb shell settings put global lyric_lens 1440,20,1482,62; adb shell wm size 1920x1450; adb shell wm density 314; sleep 4; }
 tall() { adb shell settings put global lyric_lens null; adb shell wm size 1848x2448; adb shell wm density 400; sleep 4; }
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall; cover
 adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r fake/build/outputs/apk/debug/fake-debug.apk
 adb shell am start -n $P/.Main; sleep 8; shot 1-first; see | grep -q "第 1 步"
