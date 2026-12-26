@@ -306,7 +306,43 @@
     } catch (x) { console.warn('歌詞存檔失敗', x); if (rows.length) hint('存檔失敗，稍後會再試'); }
     const more = saving === 'more'; saving = false; showBak();
     if (more) return backup();
+    upload();
     if (n && rows.length && !note) hint(`已存進歌詞資料夾 ${n} 首`);
+  }
+
+  /* ---------- 傳一份給手機 ---------- */
+  // 以「歌詞」資料夾為準：新增、改過、刪掉的都同步到副本；只有一個分頁在傳
+  async function upload() {
+    if (!granted || upload.busy || upload.off) return;
+    upload.busy = true;
+    try {
+      await navigator.locks.request('lyric-upload', { ifAvailable: true }, async lock => {
+        if (!lock) return;
+        const { sent = {} } = await chrome.storage.local.get('sent'), seen = new Set(), items = [], mark = {};
+        for await (const [n, h] of dir.entries()) {
+          if (h.kind !== 'file' || !/\.lrc$/i.test(n)) continue;
+          seen.add(n);
+          const f = await h.getFile();
+          if (sent[n]?.m === f.lastModified) continue;
+          const x = await f.text(), v = tag(x, 'yt'), name = n.replace(/\.lrc$/i, '');
+          if (!parseLrc(x).length) continue;
+          items.push({ id: v || `f:${name}`, title: tag(x, 'ti') || name, artist: tag(x, 'ar') || '', lrc: x.replace(/^\ufeff/, '') });
+          mark[n] = { m: f.lastModified, id: v || `f:${name}` };
+          if (items.length >= 40) break;
+        }
+        const live = new Set(Object.entries({ ...sent, ...mark }).filter(([n]) => seen.has(n)).map(([, s]) => s.id));
+        const gone = seen.size && items.length < 40 ? Object.keys(sent).filter(n => !seen.has(n)) : [];
+        for (const n of gone) if (!live.has(sent[n].id)) items.push({ id: sent[n].id, title: '', del: true });
+        if (!items.length) return;
+        const r = await chrome.runtime.sendMessage({ type: 'cloud', items });
+        if (r?.off) { upload.off = true; return; }
+        if (!r?.ok) return console.warn('傳到手機副本失敗', r?.error);
+        for (const n of gone) delete sent[n];
+        await chrome.storage.local.set({ sent: { ...sent, ...mark } });
+        if (mark && Object.keys(mark).length >= 40) setTimeout(upload, 1000);
+      });
+    } catch (e) { console.warn('傳到手機副本失敗', e); }
+    upload.busy = false;
   }
 
   /* ---------- 時間 ---------- */
@@ -473,5 +509,5 @@
   shift = s.shift || {}; small = !!s.small; auto = s.auto !== false; zh = !!s.zh;
   try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
   granted = await allowed(); backup();
-  layout(); setInterval(tick, 150); setInterval(look, 5000); setInterval(watch, 300);
+  layout(); setInterval(tick, 150); setInterval(look, 5000); setInterval(watch, 300); setInterval(upload, 60000);
 })();

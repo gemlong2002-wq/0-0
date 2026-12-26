@@ -9,3 +9,4 @@
 - 辨識邏輯都在 engine.js／worker.js／lib.js，改這裡不用動擴充功能；要一起加 `?v=`。
 - 歌詞內容不得放進 repo。
 - 自動寫的歌詞先存 chrome.storage，再由 music.js 用資料夾授權寫進「歌詞」；檔頭 [yt:影片編號]、[ar:歌手] 用來分辨同名歌，已存在的檔案不自動覆寫，只有使用者調整、翻譯、重寫時（over）才蓋過。同一時間戳的第二句中文是翻譯。
+- `../lyric-phone/`：手機版。Code.gs 綁在 Boss Google 帳號的私人試算表（只放雜湊），lyric.user.js 用 iPhone 的 Userscripts 跑。網址和通關碼只放在 Mac 的 `lyric-extension/cloud.json` 與 iCloud 雲碟 `Userscripts/lyric.user.js`，不得進 repo。正本是 OneDrive「歌詞」，手機只讀。
