@@ -454,7 +454,7 @@
     if (!m.id || !m.dur || m.heard < m.dur * 0.7 || m.dur > 900 || have.has(m.id)) return;
     have.add(m.id);
     const a = m.out.filter(([k]) => k >= 0 && k < 65536).sort((x, y) => x[0] - y[0]);
-    await chrome.storage.local.set({ [`fp:${m.id}`]: { fp: LyricFP.pack(a), sent: false } });
+    await chrome.storage.local.set({ [`fp:${m.id}`]: { fp: LyricFP.pack(a.slice(0, 9000)), sent: false } });
     upload();
   }
 
