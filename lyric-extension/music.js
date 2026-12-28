@@ -28,7 +28,7 @@
   /* ---------- 畫面 ---------- */
   const CSS = `
     *{box-sizing:border-box}
-    .box{position:fixed;right:20px;bottom:92px;width:min(400px,calc(100vw - 40px));height:min(460px,calc(100vh - 190px));z-index:9999;display:flex;flex-direction:column;background:#1a2fb8;color:#fff;border-radius:10px;overflow:hidden;font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;box-shadow:0 10px 36px #0009}
+    .box{position:fixed;right:20px;bottom:92px;width:min(400px,calc(100vw - 40px));height:min(460px,calc(100vh - 120px));z-index:9999;display:flex;flex-direction:column;background:#1a2fb8;color:#fff;border-radius:10px;overflow:hidden;font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;box-shadow:0 10px 36px #0009}
     .box.small{height:auto}.box.small .list,.box.small .tune{display:none}
     .box.pip{position:static;width:100%;height:100vh;border-radius:0;box-shadow:none}
     header{flex:none;display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;background:#101d7a}
@@ -46,6 +46,11 @@
     .row small{display:block;font-size:16px;font-weight:400;color:#aab6ff}.row.now small{color:#fff;font-size:18px}
     .row.pin{box-shadow:inset 4px 0 #ffe14d}
     .list.empty{display:grid;place-items:center;text-align:center;padding:0 24px;font-size:20px;color:#cdd5ff}
+    .ctl{flex:none;display:flex;justify-content:center;align-items:center;gap:20px;padding:8px 16px 0;background:#101d7a}
+    .ctl button{width:44px;height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center}
+    .ctl button:hover{background:#2c40c4}.ctl svg{width:26px;height:26px;fill:#fff}
+    .ctl .go{background:#ffe14d}.ctl .go:hover{background:#fff}.ctl .go svg{fill:#14195a}
+    .box.small .ctl{padding-bottom:8px}
     .tune{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;background:#101d7a;font-size:14px;color:#cdd5ff}
     .tune span{flex:1 1 100%}
     .tune button:disabled{display:none}
@@ -60,7 +65,25 @@
   const list = el('div', 'list'), tune = el('div', 'tune'), info = el('span');
   const slow = el('button', '', '這句慢 0.5'), fast = el('button', '', '這句快 0.5');
   const tr = el('button'), redo = el('button'), undo = el('button', '', '換回舊版');
-  head.append(name, mini, back, top); tune.append(info, slow, fast, tr, redo, undo, sw, bak); box.append(head, list, tune); root.append(box);
+  /* ---------- 上一首、播放／暫停、下一首 ---------- */
+  const SHAPE = { prev: 'M6 5h2.5v14H6zM19 5v14L9.5 12z', next: 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z', play: 'M7 4.5v15L19.5 12z', pause: 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' };
+  const icon = (b, k, label) => {
+    if (b.dataset.k === k) return;
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', SHAPE[k]); s.append(p);
+    b.replaceChildren(s); b.dataset.k = k; b.title = label; b.setAttribute('aria-label', label);
+  };
+  const ctl = el('div', 'ctl'), prev = el('button'), go = el('button', 'go'), next = el('button');
+  icon(prev, 'prev', '上一首'); icon(go, 'play', '播放'); icon(next, 'next', '下一首'); ctl.append(prev, go, next);
+  function press(old, word, key) { // 按 YouTube Music 自己的按鈕；它常改版，找不到就用它的快速鍵
+    const b = document.querySelector(old) || [...document.querySelectorAll('ytmusic-miniplayer button, ytmusic-player-bar button')].find(x => !x.disabled && word.test(x.getAttribute('aria-label') || ''));
+    if (b) return b.click();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Key${key}`, keyCode: key.charCodeAt(0), shiftKey: true, bubbles: true, composed: true }));
+  }
+  prev.onclick = () => press('.ytmusicPlayerControlsPreviousButton button, ytmusic-player-bar .previous-button', /^(上一[個首曲]|previous)/i, 'P');
+  next.onclick = () => press('.ytmusicPlayerControlsNextButton button, ytmusic-player-bar .next-button', /^(下一[個首曲]|next)/i, 'N');
+  go.onclick = () => { const v = video(); if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  head.append(name, mini, back, top); tune.append(info, slow, fast, tr, redo, undo, sw, bak); box.append(head, list, ctl, tune); root.append(box);
   host.style.display = 'none';
   document.documentElement.append(host);
 
@@ -528,6 +551,7 @@
       ({ title, id } = p); host.style.display = title ? '' : 'none';
       source = null; raw = null; note = ''; tries = 0; again = null; hintAt = 0; sure = 0; draw([]); look();
     }
+    const off = video()?.paused !== false; icon(go, off ? 'play' : 'pause', off ? '播放' : '暫停');
     if (!rows.length) return;
     const c = clock(); if (c == null) return;
     const t = c + 0.15;
