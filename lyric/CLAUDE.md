@@ -15,4 +15,4 @@
   - 更新流程：改程式 → `app/build.gradle` 的版本代號（`?: N`）加一、版本名稱往上 → 開 PR，等 `lyric-android` 測試（模擬 Fold8 內外螢幕、自動更新）過 → 取 `claude/android-build` 的 out 跑 `ci/release.sh` → 一起合併。手機會在沒播歌時自己裝好。 三星的播放標籤在最上層、會蓋住狀態列裡的東西，所以黑色塊要掛在狀態列下緣；鎖定畫面用 `Lock.java`（一般浮動視窗上不了鎖定畫面）。
   - 簽章檔不在 repo：在使用者 Mac 的 `~/vibe-coding/lyric-android-key/`。一定要用同一個簽章，換了手機就裝不上。
   - Fold8 鏡頭：外螢幕上緣正中；展開橫放在上緣約四分之三處；展開直放在側邊。
-- Windows 電腦：同一個 `../lyric-extension/`，放在 OneDrive「歌詞助手Windows」，多一個 `cloud.json`（只讀通關碼＋`"view":true`，不得進 repo）。有 view 就讀手機那份副本、不寫詞也不上傳。改版後把檔案一起覆蓋到那個 OneDrive 資料夾，他重新整理 YouTube Music 就會自動更新。
+- Windows 電腦：同一個 `../lyric-extension/`，放在 OneDrive「歌詞助手Windows」，多一個 `cloud.json`（只讀通關碼＋`"view":true`,`"write":true`，不得進 repo）。view＝讀手機那份副本、不上傳；write＝也自動寫詞，存進 OneDrive「歌詞」，由 Mac 傳到手機。改版後把檔案一起覆蓋到那個 OneDrive 資料夾，他重新整理 YouTube Music 就會自動更新。

@@ -45,7 +45,7 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
   (async () => {
     if (m.type === 'hello') {
       const up = await newer();
-      reply({ up, view: !!(await cloud())?.view });
+      const c = await cloud(); reply({ up, view: !!c?.view, write: !!c?.write });
       if (up) setTimeout(() => chrome.runtime.reload(), 100);
     } else if (m.type === 'show') { // 小視窗開著時，Mac 點 Chrome 圖示叫不回縮小的主視窗，由這裡叫
       try {
