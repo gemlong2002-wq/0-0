@@ -1,7 +1,7 @@
 name: lyric-test
 on:
   pull_request:
-    paths: ['lyric/**', '.github/workflows/lyric-test.yml']
+    paths: ['lyric/**', 'lyric-extension/**', '.github/workflows/lyric-test.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,3 +11,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm test
+      - run: for f in ../lyric-extension/*.js; do node --check "$f"; done; node -e "JSON.parse(require('fs').readFileSync('../lyric-extension/manifest.json'))"
