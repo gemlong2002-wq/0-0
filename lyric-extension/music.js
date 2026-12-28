@@ -1,10 +1,10 @@
 // 在 YouTube Music 播歌時，顯示「歌詞」資料夾裡同名的動態歌詞
 (async () => {
-  let up = false, view = false; // view：這台只看歌詞（Windows），寫詞交給 Mac
-  try { ({ up, view } = await chrome.runtime.sendMessage({ type: 'hello' })); } catch {}
+  let up = false, view = false, write = false; // view：這台讀手機那份副本（Windows）；write：也會寫詞
+  try { ({ up, view, write } = await chrome.runtime.sendMessage({ type: 'hello' })); } catch {}
   if (up) return setTimeout(() => location.reload(), 1500); // 助手剛自動更新，重新整理一次即可
 
-  let shift = {}, small = false, pip = null, auto = true, zh = false, note = '';
+  let shift = {}, copied = '', small = false, pip = null, auto = true, zh = false, note = '';
   let title = null, id = null, raw = null, lines = [], rows = [], now = -1, touched = 0;
 
   const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -151,7 +151,7 @@
     if (!id || !lines.length) return;
     const k = `auto:${id}`, plain = lines.map(l => ({ t: l.t, text: l.text, ...(l.zh ? { zh: l.zh } : {}) }));
     raw = JSON.stringify(plain);
-    await chrome.storage.local.set({ [k]: { title, artist: artist(), lang, lines: plain, at: Date.now(), over: true, name: fileName, ...more } });
+    await chrome.storage.local.set({ [k]: { title, artist: artist(), lang, lines: plain, at: Date.now(), over: true, name: fileName, base: copied, ...more } });
     clearTimeout(save.timer); save.timer = setTimeout(backup, 300);
     if (dir && !granted && navigator.userActivation?.isActive) { granted = await allowed(true); showBak(); }
   }
@@ -171,7 +171,7 @@
     if (Date.now() - sure > 4000) { sure = Date.now(); tuneText(); setTimeout(tuneText, 4100); return; }
     sure = 0;
     const k = `auto:${id}`, e = (await chrome.storage.local.get(k))[k];
-    const old = { title, artist: artist(), lang, lines: lines.map(l => ({ ...l })), at: Date.now(), filed: source === 'file' || !!e?.filed, over: !!e?.over, name: fileName };
+    const old = { title, artist: artist(), lang, lines: lines.map(l => ({ ...l })), at: Date.now(), filed: source === 'file' || !!e?.filed, over: !!e?.over, name: fileName, base: copied };
     await chrome.storage.local.set({ [k]: { title, lines: [], redo: true, n: (e?.n || 0) + 1, old, at: Date.now() } });
     olds.delete(id); again = id; source = 'none'; tries = 0; raw = null; note = ''; draw([]);
     rec = null; seek(0); video()?.play().catch(() => {}); say('重寫中，會從頭播一次');
@@ -254,11 +254,13 @@
     try {
       r = await chrome.runtime.sendMessage({ type: 'lrc', id: v, title: t, artist: artist() });
       mine = v && (await chrome.storage.local.get(`auto:${v}`))[`auto:${v}`];
-    } catch { return; }
+    } catch { return gone(); }
     if (t !== title || v !== id || !r) return;
     if (mine && mine.title !== t) mine = null; // 換歌瞬間編號可能還是上一首的
     if (mine?.redo) { if (again !== v) { again = v; tuneText(); } source = 'none'; tries = 0; return; } // 等重寫，先不拿舊檔
-    const f = mine?.over ? null : r.files.find(x => belongs(x.text, v)), file = f ? parseLrc(f.text) : [];
+    const g = r.files.find(x => belongs(x.text, v)); copied = view && g ? g.text : '';
+    // 副本要等 Mac 開著才更新；這台改過、副本還是舊的，就用這台的
+    const f = mine?.over || (view && g && mine?.lines?.length && mine.base === g.text) ? null : g, file = f ? parseLrc(f.text) : [];
     let use = file.length ? file : mine?.lines || [];
     fileName = f?.name || mine?.name || ''; lang = mine?.lang || null;
     source = file.length ? 'file' : use.length ? 'auto' : 'none';
@@ -289,8 +291,14 @@
     o.onsuccess = () => { const q = f(o.result.transaction('h', mode).objectStore('h')); q.onsuccess = () => { ok(q.result); o.result.close(); }; q.onerror = () => no(q.error); };
   });
   const allowed = async ask => { try { return !!dir && (await dir[ask ? 'requestPermission' : 'queryPermission']({ mode: 'readwrite' })) === 'granted'; } catch { return false; } };
-  function showBak() { bak.hidden = view || granted || !!pip || !window.showDirectoryPicker; }
+  function showBak() { if (lost) return; bak.hidden = (view && !write) || granted || !!pip || !window.showDirectoryPicker; }
+  let lost = false;
+  const gone = () => { // 助手在別的分頁更新後，這一頁就連不上了
+    if (lost || chrome.runtime?.id) return;
+    lost = true; bak.hidden = false; bak.textContent = '助手已更新，按這裡重新整理'; if (!rows.length) say('助手已更新，請重新整理');
+  };
   bak.onclick = async () => {
+    if (lost) return location.reload();
     try {
       if (dir) granted = await allowed(true);
       else {
@@ -317,8 +325,13 @@
       for (const [k, e] of Object.entries(await chrome.storage.local.get())) {
         if (!k.startsWith('auto:') || !e.lines?.length || (e.filed && !e.over)) continue;
         const v = k.slice(5);
-        let name = e.name || `${clean(e.title)}.lrc`, old = await exists(name);
-        if (!e.name && old && tag(old, 'yt') !== v && e.artist && tag(old, 'ar') && norm(tag(old, 'ar')) !== norm(e.artist)) { name = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(name); }
+        let name = !view && e.name || `${clean(e.title)}.lrc`, old = null;
+        if (view && e.artist) { // 副本沒有原檔名：同歌手的「歌名 - 歌手」優先
+          const two = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(two);
+          if (old) name = two;
+        }
+        old ??= await exists(name);
+        if ((view || !e.name) && old && tag(old, 'yt') !== v && e.artist && tag(old, 'ar') && norm(tag(old, 'ar')) !== norm(e.artist)) { name = `${clean(`${e.title} - ${e.artist}`)}.lrc`; old = await exists(name); }
         if (!old || e.over) { // 沒有動過的歌，已經有檔案就不覆寫
           const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
           await w.write(lrc(e, v, old)); await w.close(); if (!old) n++;
@@ -411,7 +424,7 @@
         if (has && zh) try { await fill(m.lines); } catch (e) { console.warn('翻譯失敗', e); }
         if (again === j.id) again = null;
         if (old) { // 重寫：有寫出來才蓋掉舊的
-          put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now(), over: true, name: old.name, n: j.n } : old });
+          put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now(), over: true, name: old.name, base: old.base, n: j.n } : old });
           if (has) olds.set(j.id, old);
         } else put({ [`auto:${j.id}`]: has ? { title: j.title, artist: j.artist, lines: m.lines, lang: m.lang, at: Date.now() } : { title: j.title, lines: [], tries: j.tries + 1, at: Date.now() } });
         if (has) setTimeout(backup, 500);
@@ -566,7 +579,7 @@
   }
 
   const s = await chrome.storage.local.get(['shift', 'small', 'auto', 'zh']);
-  shift = s.shift || {}; small = !!s.small; auto = !view && s.auto !== false; sw.hidden = redo.hidden = view; upload.off = view; zh = view ? s.zh !== false : !!s.zh;
+  shift = s.shift || {}; small = !!s.small; auto = (!view || write) && s.auto !== false; sw.hidden = redo.hidden = view && !write; upload.off = view; zh = view ? s.zh !== false : !!s.zh;
   try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
   granted = await allowed(); backup();
   have = new Set(Object.keys(await chrome.storage.local.get()).filter(k => k.startsWith('fp:')).map(k => k.slice(3)));
