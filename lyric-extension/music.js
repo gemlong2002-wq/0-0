@@ -46,11 +46,11 @@
     .row small{display:block;font-size:16px;font-weight:400;color:#aab6ff}.row.now small{color:#fff;font-size:18px}
     .row.pin{box-shadow:inset 4px 0 #ffe14d}
     .list.empty{display:grid;place-items:center;text-align:center;padding:0 24px;font-size:20px;color:#cdd5ff}
-    .ctl{flex:none;display:flex;justify-content:center;align-items:center;gap:20px;padding:8px 16px 0;background:#101d7a}
+    .ctl{flex:none;display:flex;justify-content:center;align-items:center;gap:20px;padding:0 16px 8px;background:#101d7a}
     .ctl button{width:44px;height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center}
     .ctl button:hover{background:#2c40c4}.ctl svg{width:26px;height:26px;fill:#fff}
     .ctl .go{background:#ffe14d}.ctl .go:hover{background:#fff}.ctl .go svg{fill:#14195a}
-    .box.small .ctl{padding-bottom:8px}
+    .box.small .ctl{padding-top:4px}
     .tune{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;background:#101d7a;font-size:14px;color:#cdd5ff}
     .tune span{flex:1 1 100%}
     .tune button:disabled{display:none}
@@ -83,7 +83,7 @@
   prev.onclick = () => press('.ytmusicPlayerControlsPreviousButton button, ytmusic-player-bar .previous-button', /^(上一[個首曲]|previous)/i, 'P');
   next.onclick = () => press('.ytmusicPlayerControlsNextButton button, ytmusic-player-bar .next-button', /^(下一[個首曲]|next)/i, 'N');
   go.onclick = () => { const v = video(); if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); };
-  head.append(name, mini, back, top); tune.append(info, slow, fast, tr, redo, undo, sw, bak); box.append(head, list, ctl, tune); root.append(box);
+  head.append(name, mini, back, top); tune.append(info, slow, fast, tr, redo, undo, sw, bak); box.append(head, list, tune, ctl); root.append(box);
   host.style.display = 'none';
   document.documentElement.append(host);
 
