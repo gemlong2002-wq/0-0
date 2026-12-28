@@ -1,7 +1,7 @@
 // 在 YouTube Music 播歌時，顯示「歌詞」資料夾裡同名的動態歌詞
 (async () => {
-  let up = false;
-  try { up = (await chrome.runtime.sendMessage({ type: 'hello' }))?.up; } catch {}
+  let up = false, view = false; // view：這台只看歌詞（Windows），寫詞交給 Mac
+  try { ({ up, view } = await chrome.runtime.sendMessage({ type: 'hello' })); } catch {}
   if (up) return setTimeout(() => location.reload(), 1500); // 助手剛自動更新，重新整理一次即可
 
   let shift = {}, small = false, pip = null, auto = true, zh = false, note = '';
@@ -229,7 +229,7 @@
     if (!t) return;
     let r, mine;
     try {
-      r = await chrome.runtime.sendMessage({ type: 'lrc', title: t, artist: artist() });
+      r = await chrome.runtime.sendMessage({ type: 'lrc', id: v, title: t, artist: artist() });
       mine = v && (await chrome.storage.local.get(`auto:${v}`))[`auto:${v}`];
     } catch { return; }
     if (t !== title || v !== id || !r) return;
@@ -266,7 +266,7 @@
     o.onsuccess = () => { const q = f(o.result.transaction('h', mode).objectStore('h')); q.onsuccess = () => { ok(q.result); o.result.close(); }; q.onerror = () => no(q.error); };
   });
   const allowed = async ask => { try { return !!dir && (await dir[ask ? 'requestPermission' : 'queryPermission']({ mode: 'readwrite' })) === 'granted'; } catch { return false; } };
-  function showBak() { bak.hidden = granted || !!pip || !window.showDirectoryPicker; }
+  function showBak() { bak.hidden = view || granted || !!pip || !window.showDirectoryPicker; }
   bak.onclick = async () => {
     try {
       if (dir) granted = await allowed(true);
@@ -542,7 +542,7 @@
   }
 
   const s = await chrome.storage.local.get(['shift', 'small', 'auto', 'zh']);
-  shift = s.shift || {}; small = !!s.small; auto = s.auto !== false; zh = !!s.zh;
+  shift = s.shift || {}; small = !!s.small; auto = !view && s.auto !== false; sw.hidden = redo.hidden = view; upload.off = view; zh = view ? s.zh !== false : !!s.zh;
   try { dir = await idb('readonly', s => s.get('dir')) || null; } catch {}
   granted = await allowed(); backup();
   have = new Set(Object.keys(await chrome.storage.local.get()).filter(k => k.startsWith('fp:')).map(k => k.slice(3)));
